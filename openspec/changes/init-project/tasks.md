@@ -27,38 +27,38 @@ Chain strategy: size-exception
 
 ## Phase 0: Project Setup (prerequisite)
 
-- [ ] 0.1 Create monorepo scaffold: `backend/cmd/server/main.go`, `frontend/` dirs, `docker-compose.yml`
-- [ ] 0.2 Init `frontend/package.json` (pnpm, Vite 6, React 19, TS 5, Tailwind 4, Dexie.js) + vite/ts/tailwind/eslint configs
-- [ ] 0.3 Init `backend/go.mod` (Go 1.24, Chi, sqlc, goose) + `sqlc.yaml` + migration `001_init.sql` with full schema
+- [x] 0.1 Create monorepo scaffold: `backend/cmd/server/main.go`, `frontend/` dirs, `docker-compose.yml`
+- [x] 0.2 Init `frontend/package.json` (pnpm, Vite 6, React 19, TS 5, Tailwind 4, Dexie.js) + vite/ts/tailwind/eslint configs
+- [x] 0.3 Init `backend/go.mod` (Go 1.24, Chi, sqlc, goose) + `sqlc.yaml` + migration `001_init.sql` with full schema
 
 ## Phase 1: M1 — Domain + Groups + People (local)
 
-- [ ] 1.1 Define TS domain types in `frontend/src/domain/types.ts`: all 10 entities, snake_case JSON, integer money
-- [ ] 1.2 Define validation in `frontend/src/domain/validation.ts`: validateMoneyInteger, validatePerson, validateGroup
-- [ ] 1.3 Set up Dexie DB: 12 tables in `frontend/src/db/database.ts`, compound indexes, sync_status tracking
-- [ ] 1.4 Create React app shell: `main.tsx`, `App.tsx` (BrowserRouter), `Layout.tsx`, device identity UUID on launch
-- [ ] 1.5 Build Home page: list groups via liveQuery, create/delete group, navigate to group dashboard
-- [ ] 1.6 Build GroupDashboard + People page: group detail, people CRUD, duplicate name warning, soft-delete
+- [x] 1.1 Define TS domain types in `frontend/src/domain/types.ts`: all 10 entities, snake_case JSON, integer money
+- [x] 1.2 Define validation in `frontend/src/domain/validation.ts`: validateMoneyInteger, validatePerson, validateGroup
+- [x] 1.3 Set up Dexie DB: 12 tables in `frontend/src/db/database.ts`, compound indexes, sync_status tracking
+- [x] 1.4 Create React app shell: `main.tsx`, `App.tsx` (BrowserRouter), `Layout.tsx`, device identity UUID on launch
+- [x] 1.5 Build Home page: list groups via liveQuery, create/delete group, navigate to group dashboard
+- [x] 1.6 Build GroupDashboard + People page: group detail, people CRUD, duplicate name warning, soft-delete
 
 ## Phase 2: M1 — Simple Expenses (local)
 
-- [ ] 2.1 Implement split functions in `frontend/src/domain/splits.ts`: equal+remainder, manual, percentage, weight
-- [ ] 2.2 Build PayerEditor + DebtorEditor: person select, split mode pick, auto-compute amounts
-- [ ] 2.3 Build AddExpense + EditExpense pages: full form, validate invariants, SyncOperation outbox on save
-- [ ] 2.4 Wire expense CRUD through Dexie: create/update/delete transactions, soft-delete, sync_status=pending
+- [x] 2.1 Implement split functions in `frontend/src/domain/splits.ts`: equal+remainder, manual, percentage, weight
+- [x] 2.2 Build PayerEditor + DebtorEditor: person select, split mode pick, auto-compute amounts
+- [x] 2.3 Build AddExpense + EditExpense pages: full form, validate invariants, SyncOperation outbox on save
+- [x] 2.4 Wire expense CRUD through Dexie: create/update/delete transactions, soft-delete, sync_status=pending
 
 ## Phase 3: M1 — Balances + Settlement + Export (local)
 
-- [ ] 3.1 Implement `computeBalances()` in `frontend/src/settlement/balances.ts`: per-person per-currency net
-- [ ] 3.2 Implement greedy settlement: largest creditor→debtor matching, mark-as-paid in `settlement.ts`
-- [ ] 3.3 Implement text export + Export page: group summary, balances, transactions → clipboard, empty state
-- [ ] 3.4 Wire SettlementList into GroupDashboard: compute on load, show pending/paid status
+- [x] 3.1 Implement `computeBalances()` in `frontend/src/settlement/balances.ts`: per-person per-currency net
+- [x] 3.2 Implement greedy settlement: largest creditor→debtor matching, mark-as-paid in `settlement.ts`
+- [x] 3.3 Implement text export + Export page: group summary, balances, transactions → clipboard, empty state
+- [x] 3.4 Wire SettlementList into GroupDashboard: compute on load, show pending/paid status
 
 ## Phase 4: M1 — Offline + PWA
 
-- [ ] 4.1 Configure Vite PWA plugin: manifest strategies, precache app shell, service worker
-- [ ] 4.2 Add `manifest.json`, PWA icons (192/512), register SW in `main.tsx`
-- [ ] 4.3 Verify offline: network off → groups, people, expenses all persist via IndexedDB
+- [x] 4.1 Configure Vite PWA plugin: manifest strategies, precache app shell, service worker
+- [x] 4.2 Add `manifest.json`, PWA icons (192/512), register SW in `main.tsx`
+- [x] 4.3 Verify offline: network off → groups, people, expenses all persist via IndexedDB
 
 ## Phase 5: M3 — Backend Foundation
 
