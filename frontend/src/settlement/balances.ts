@@ -27,15 +27,15 @@ export async function computeBalances(groupId: string): Promise<Record<string, R
     }
   }
 
-  // Factor in manual payments: sender loses, receiver gains
+  // Factor in manual payments: payer's debt decreases, receiver's claim decreases
   for (const mp of manualPayments) {
     if (!balances[mp.from_person_id]) balances[mp.from_person_id] = {};
     if (!balances[mp.from_person_id]![mp.currency]) balances[mp.from_person_id]![mp.currency] = 0;
-    balances[mp.from_person_id]![mp.currency]! -= mp.amount;
+    balances[mp.from_person_id]![mp.currency]! += mp.amount;
 
     if (!balances[mp.to_person_id]) balances[mp.to_person_id] = {};
     if (!balances[mp.to_person_id]![mp.currency]) balances[mp.to_person_id]![mp.currency] = 0;
-    balances[mp.to_person_id]![mp.currency]! += mp.amount;
+    balances[mp.to_person_id]![mp.currency]! -= mp.amount;
   }
 
   return balances;
