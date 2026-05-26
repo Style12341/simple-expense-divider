@@ -62,19 +62,59 @@ export async function computeAndSaveSettlement(groupId: string): Promise<Settlem
     }
   }
 
-  await db.settlement_transactions.where({ group_id: groupId }).delete();
-
-  const allTransactions: SettlementTransaction[] = [];
+  // Compute what the settlement SHOULD be from current balances
+  const computed: SettlementTransaction[] = [];
   for (const [currency, balMap] of Object.entries(currencyBalances)) {
     const txs = greedySettlement(balMap, currency, groupId);
-    allTransactions.push(...txs);
+    computed.push(...txs);
   }
 
-  if (allTransactions.length > 0) {
-    await db.settlement_transactions.bulkPut(allTransactions);
+  // Merge with existing transactions to preserve paid status and IDs
+  const existing = await db.settlement_transactions.where({ group_id: groupId }).toArray();
+  const existingByKey = new Map<string, SettlementTransaction>();
+  for (const tx of existing) {
+    const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
+    existingByKey.set(key, tx);
   }
 
-  return allTransactions;
+  const merged: SettlementTransaction[] = [];
+  const usedKeys = new Set<string>();
+
+  for (const newTx of computed) {
+    const key = `${newTx.from_person_id}|${newTx.to_person_id}|${newTx.currency}`;
+    usedKeys.add(key);
+    const existingTx = existingByKey.get(key);
+    if (existingTx) {
+      // Preserve existing ID and paid status if amount matches
+      if (existingTx.amount === newTx.amount && existingTx.status === "paid") {
+        merged.push({ ...newTx, id: existingTx.id, status: "paid", paid_at: existingTx.paid_at });
+      } else if (existingTx.status === "paid" && existingTx.amount !== newTx.amount) {
+        // Amount changed — keep as pending with new amount
+        merged.push({ ...newTx, id: existingTx.id, status: "pending", paid_at: undefined });
+      } else {
+        merged.push({ ...newTx, id: existingTx.id });
+      }
+    } else {
+      merged.push(newTx);
+    }
+  }
+
+  // Remove transactions that no longer exist in the computed settlement
+  const toDelete = existing.filter((tx) => {
+    const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
+    return !usedKeys.has(key);
+  });
+
+  await db.transaction("rw", [db.settlement_transactions], async () => {
+    if (toDelete.length > 0) {
+      await db.settlement_transactions.bulkDelete(toDelete.map((t) => t.id));
+    }
+    if (merged.length > 0) {
+      await db.settlement_transactions.bulkPut(merged);
+    }
+  });
+
+  return merged;
 }
 
 export async function markSettlementPaid(transactionId: string): Promise<void> {

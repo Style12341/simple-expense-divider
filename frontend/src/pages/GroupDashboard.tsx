@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
 import { nowISO } from "../app/device";
 import { useMemo, useState, useEffect } from "react";
-import type { Group, SettlementTransaction } from "../domain/types";
+import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
 import { computeAndSaveSettlement, markSettlementPaid } from "../settlement/settlement";
 
@@ -39,39 +39,73 @@ function BalanceSummary({ groupId }: { groupId: string }) {
 
 // ---- Settlement ----
 function SettlementSection({ groupId }: { groupId: string }) {
-  const [transactions, setTransactions] = useState<SettlementTransaction[]>([]);
+  const transactions = useLiveQuery(() => db.settlement_transactions.where({ group_id: groupId }).toArray(), [groupId]) ?? [];
   const people = useLiveQuery(() => db.people.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
-  useEffect(() => { computeAndSaveSettlement(groupId).then(setTransactions); }, [groupId]);
+
+  const handleRecalculate = async () => {
+    await computeAndSaveSettlement(groupId);
+  };
 
   const handleMarkPaid = async (txId: string) => {
     await markSettlementPaid(txId);
-    const updated = await db.settlement_transactions.where({ group_id: groupId }).toArray();
-    setTransactions(updated);
   };
 
-  if (transactions.length === 0) return <p className="text-sm text-slate-500">All settled!</p>;
+  // Auto-compute on first load if no transactions exist
+  useEffect(() => {
+    if (transactions.length === 0) {
+      computeAndSaveSettlement(groupId);
+    }
+  }, [groupId]);
+
+  if (transactions.length === 0) return (
+    <div className="space-y-2">
+      <p className="text-sm text-slate-500">All settled! No pending debts.</p>
+      <button onClick={handleRecalculate} className="text-xs text-blue-600 hover:text-blue-800">Recalculate</button>
+    </div>
+  );
+
+  const pending = transactions.filter((t) => t.status === "pending");
+  const paid = transactions.filter((t) => t.status === "paid");
 
   return (
-    <ul className="divide-y divide-slate-200">
-      {transactions.map((tx) => {
-        const from = peopleById[tx.from_person_id];
-        const to = peopleById[tx.to_person_id];
-        return (
-          <li key={tx.id} className="flex items-center justify-between py-2 text-sm">
-            <span className="text-slate-700">
-              {from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}
-              : {(tx.amount / 100).toFixed(2)} {tx.currency}
-            </span>
-            {tx.status === "pending" ? (
-              <button onClick={() => handleMarkPaid(tx.id)} className="text-xs text-blue-600 hover:text-blue-800">Mark paid</button>
-            ) : (
-              <span className="text-xs text-green-600 font-medium">Paid</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-3">
+      {pending.length > 0 && (
+        <ul className="divide-y divide-slate-200">
+          {pending.map((tx) => {
+            const from = peopleById[tx.from_person_id];
+            const to = peopleById[tx.to_person_id];
+            return (
+              <li key={tx.id} className="flex items-center justify-between py-2 text-sm">
+                <span className="text-slate-700">
+                  {from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}
+                  : {(tx.amount / 100).toFixed(2)} {tx.currency}
+                </span>
+                <button onClick={() => handleMarkPaid(tx.id)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">Mark paid</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {paid.length > 0 && (
+        <details className="text-sm">
+          <summary className="text-slate-500 cursor-pointer">Paid ({paid.length})</summary>
+          <ul className="divide-y divide-slate-100 mt-1">
+            {paid.map((tx) => {
+              const from = peopleById[tx.from_person_id];
+              const to = peopleById[tx.to_person_id];
+              return (
+                <li key={tx.id} className="flex justify-between py-1 text-xs text-slate-400">
+                  <span>{from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}</span>
+                  <span>{(tx.amount / 100).toFixed(2)} {tx.currency}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+      <button onClick={handleRecalculate} className="text-xs text-blue-600 hover:text-blue-800">Recalculate from expenses</button>
+    </div>
   );
 }
 
