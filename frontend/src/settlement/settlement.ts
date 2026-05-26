@@ -1,7 +1,7 @@
 import { db } from "../db/database";
 import { generateId, nowISO } from "../app/device";
 import { computeBalances } from "./balances";
-import type { SettlementTransaction } from "../domain/types";
+import type { SettlementTransaction, ManualPayment } from "../domain/types";
 
 export function greedySettlement(
   balances: Map<string, number>,
@@ -37,9 +37,7 @@ export function greedySettlement(
       to_person_id: creditor.id,
       amount,
       currency,
-      status: "pending",
       created_at: now,
-      sync_status: "pending",
     });
 
     creditor.amount -= amount;
@@ -51,6 +49,7 @@ export function greedySettlement(
   return transactions;
 }
 
+/** Compute settlement from (expenses + manual payments) and save. Always wipes and recomputes. */
 export async function computeAndSaveSettlement(groupId: string): Promise<SettlementTransaction[]> {
   const balances = await computeBalances(groupId);
   const currencyBalances: Record<string, Map<string, number>> = {};
@@ -62,74 +61,66 @@ export async function computeAndSaveSettlement(groupId: string): Promise<Settlem
     }
   }
 
-  // Compute what the settlement SHOULD be from current balances
-  const computed: SettlementTransaction[] = [];
+  const allTransactions: SettlementTransaction[] = [];
   for (const [currency, balMap] of Object.entries(currencyBalances)) {
     const txs = greedySettlement(balMap, currency, groupId);
-    computed.push(...txs);
+    allTransactions.push(...txs);
   }
 
-  // Merge with existing transactions to preserve paid status and IDs
-  const existing = await db.settlement_transactions.where({ group_id: groupId }).toArray();
-  const existingByKey = new Map<string, SettlementTransaction>();
-  const duplicateIds: string[] = [];
-  for (const tx of existing) {
-    const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
-    if (existingByKey.has(key)) {
-      // Duplicate detected — mark the older one for deletion
-      const prev = existingByKey.get(key)!;
-      duplicateIds.push(prev.created_at < tx.created_at ? prev.id : tx.id);
-      if (prev.created_at < tx.created_at) {
-        existingByKey.set(key, tx); // keep newer
-      }
-    } else {
-      existingByKey.set(key, tx);
-    }
-  }
-
-  const merged: SettlementTransaction[] = [];
-  const usedKeys = new Set<string>();
-
-  for (const newTx of computed) {
-    const key = `${newTx.from_person_id}|${newTx.to_person_id}|${newTx.currency}`;
-    usedKeys.add(key);
-    const existingTx = existingByKey.get(key);
-    if (existingTx) {
-      // Preserve existing ID and paid status if amount matches
-      if (existingTx.amount === newTx.amount && existingTx.status === "paid") {
-        merged.push({ ...newTx, id: existingTx.id, status: "paid", paid_at: existingTx.paid_at });
-      } else if (existingTx.status === "paid" && existingTx.amount !== newTx.amount) {
-        // Amount changed — keep as pending with new amount
-        merged.push({ ...newTx, id: existingTx.id, status: "pending", paid_at: undefined });
-      } else {
-        merged.push({ ...newTx, id: existingTx.id });
-      }
-    } else {
-      merged.push(newTx);
-    }
-  }
-
-  // Remove transactions that no longer exist in the computed settlement
-  const toDelete = existing.filter((tx) => {
-    const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
-    return !usedKeys.has(key) || duplicateIds.includes(tx.id);
-  });
-
+  // Settlement is purely computed — wipe and recreate every time
   await db.transaction("rw", [db.settlement_transactions], async () => {
-    if (toDelete.length > 0) {
-      await db.settlement_transactions.bulkDelete(toDelete.map((t) => t.id));
-    }
-    if (merged.length > 0) {
-      await db.settlement_transactions.bulkPut(merged);
+    await db.settlement_transactions.where({ group_id: groupId }).delete();
+    if (allTransactions.length > 0) {
+      await db.settlement_transactions.bulkPut(allTransactions);
     }
   });
 
-  return merged;
+  return allTransactions;
 }
 
-export async function markSettlementPaid(transactionId: string): Promise<void> {
-  await db.settlement_transactions.update(transactionId, {
-    status: "paid",
-    paid_at: nowISO(),
+/** Record a manual payment between two people. This IS the "mark as paid" action. */
+export async function createManualPayment(params: {
+  groupId: string;
+  fromPersonId: string;
+  toPersonId: string;
+  amount: number;
+  currency: string;
+  date?: string;
+  notes?: string;
+}): Promise<ManualPayment> {
+  const now = nowISO();
+  const payment: ManualPayment = {
+    id: generateId(),
+    group_id: params.groupId,
+    from_person_id: params.fromPersonId,
+    to_person_id: params.toPersonId,
+    amount: params.amount,
+    currency: params.currency,
+    date: params.date ?? now.slice(0, 10),
+    notes: params.notes,
+    created_at: now,
+    updated_at: now,
+    sync_status: "pending",
+  };
+
+  await db.manual_payments.put(payment);
+
+  // Recompute settlement after recording payment
+  await computeAndSaveSettlement(params.groupId);
+
+  return payment;
+}
+
+/** Delete a manual payment and recalculate */
+export async function deleteManualPayment(paymentId: string, groupId: string): Promise<void> {
+  await db.manual_payments.update(paymentId, {
+    deleted_at: nowISO(),
+    updated_at: nowISO(),
   });
+  await computeAndSaveSettlement(groupId);
+}
+
+/** Get manual payments for a group */
+export async function getManualPayments(groupId: string): Promise<ManualPayment[]> {
+  return db.manual_payments.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray();
 }

@@ -95,8 +95,6 @@ export interface ExpenseItemDebtor {
   percentage?: number;
 }
 
-export type SettlementStatus = "pending" | "paid";
-
 export interface SettlementTransaction {
   id: string;
   group_id: string;
@@ -104,9 +102,21 @@ export interface SettlementTransaction {
   to_person_id: string;
   amount: number; // integer minor units
   currency: string;
-  status: SettlementStatus;
   created_at: string;
-  paid_at?: string;
+}
+
+export interface ManualPayment {
+  id: string;
+  group_id: string;
+  from_person_id: string;
+  to_person_id: string;
+  amount: number; // integer minor units
+  currency: string;
+  date: string;
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at?: string;
   sync_status: "synced" | "pending" | "conflict";
 }
 

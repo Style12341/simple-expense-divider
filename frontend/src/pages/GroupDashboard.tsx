@@ -5,7 +5,7 @@ import { nowISO } from "../app/device";
 import { useMemo, useState, useEffect, useRef } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
-import { computeAndSaveSettlement, markSettlementPaid } from "../settlement/settlement";
+import { computeAndSaveSettlement, createManualPayment, deleteManualPayment } from "../settlement/settlement";
 
 // ---- Balances ----
 function BalanceSummary({ groupId }: { groupId: string }) {
@@ -40,73 +40,94 @@ function BalanceSummary({ groupId }: { groupId: string }) {
 // ---- Settlement ----
 function SettlementSection({ groupId }: { groupId: string }) {
   const transactions = useLiveQuery(() => db.settlement_transactions.where({ group_id: groupId }).toArray(), [groupId]) ?? [];
+  const manualPayments = useLiveQuery(() => db.manual_payments.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
   const people = useLiveQuery(() => db.people.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
 
-  const handleRecalculate = async () => {
-    await computeAndSaveSettlement(groupId);
+  const handleRecordPayment = async (tx: { from_person_id: string; to_person_id: string; amount: number; currency: string }) => {
+    await createManualPayment({
+      groupId,
+      fromPersonId: tx.from_person_id,
+      toPersonId: tx.to_person_id,
+      amount: tx.amount,
+      currency: tx.currency,
+    });
   };
 
-  const handleMarkPaid = async (txId: string) => {
-    await markSettlementPaid(txId);
+  const handleDeletePayment = async (id: string) => {
+    await deleteManualPayment(id, groupId);
   };
 
   // Auto-compute on first load if no transactions exist
   const initialized = useRef(false);
   useEffect(() => {
-    if (!initialized.current && transactions.length === 0) {
+    if (!initialized.current && transactions.length === 0 && manualPayments.length === 0) {
       initialized.current = true;
       computeAndSaveSettlement(groupId);
     }
-  }, [groupId, transactions.length]);
+  }, [groupId, transactions.length, manualPayments.length]);
 
-  if (transactions.length === 0) return (
-    <div className="space-y-2">
-      <p className="text-sm text-slate-500">All settled! No pending debts.</p>
-      <button onClick={handleRecalculate} className="text-xs text-blue-600 hover:text-blue-800">Recalculate</button>
-    </div>
-  );
-
-  const pending = transactions.filter((t) => t.status === "pending");
-  const paid = transactions.filter((t) => t.status === "paid");
+  if (transactions.length === 0 && manualPayments.length === 0) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-slate-500">All settled. No debts.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-3">
-      {pending.length > 0 && (
-        <ul className="divide-y divide-slate-200">
-          {pending.map((tx) => {
-            const from = peopleById[tx.from_person_id];
-            const to = peopleById[tx.to_person_id];
-            return (
-              <li key={tx.id} className="flex items-center justify-between py-2 text-sm">
-                <span className="text-slate-700">
-                  {from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}
-                  : {(tx.amount / 100).toFixed(2)} {tx.currency}
-                </span>
-                <button onClick={() => handleMarkPaid(tx.id)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">Mark paid</button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {paid.length > 0 && (
-        <details className="text-sm">
-          <summary className="text-slate-500 cursor-pointer">Paid ({paid.length})</summary>
-          <ul className="divide-y divide-slate-100 mt-1">
-            {paid.map((tx) => {
-              const from = peopleById[tx.from_person_id];
-              const to = peopleById[tx.to_person_id];
+    <div className="space-y-4">
+      {/* Manual payments (recorded) */}
+      {manualPayments.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Recorded Payments</h3>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {manualPayments.map((mp) => {
+              const from = peopleById[mp.from_person_id];
+              const to = peopleById[mp.to_person_id];
               return (
-                <li key={tx.id} className="flex justify-between py-1 text-xs text-slate-400">
-                  <span>{from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}</span>
-                  <span>{(tx.amount / 100).toFixed(2)} {tx.currency}</span>
+                <li key={mp.id} className="flex items-center justify-between py-1.5">
+                  <span className="text-slate-600">
+                    {from?.name ?? mp.from_person_id.slice(0, 8)} → {to?.name ?? mp.to_person_id.slice(0, 8)}
+                    : {(mp.amount / 100).toFixed(2)} {mp.currency}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">{mp.date}</span>
+                    <button onClick={() => handleDeletePayment(mp.id)} className="text-xs text-red-500 hover:text-red-700">×</button>
+                  </div>
                 </li>
               );
             })}
           </ul>
-        </details>
+        </div>
       )}
-      <button onClick={handleRecalculate} className="text-xs text-blue-600 hover:text-blue-800">Recalculate from expenses</button>
+
+      {/* Settlement (computed) */}
+      {transactions.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">To Settle</h3>
+          <ul className="divide-y divide-slate-200">
+            {transactions.map((tx) => {
+              const from = peopleById[tx.from_person_id];
+              const to = peopleById[tx.to_person_id];
+              return (
+                <li key={tx.id} className="flex items-center justify-between py-2 text-sm">
+                  <span className="text-slate-700">
+                    {from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}
+                    : {(tx.amount / 100).toFixed(2)} {tx.currency}
+                  </span>
+                  <button
+                    onClick={() => handleRecordPayment(tx)}
+                    className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    Record as paid
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

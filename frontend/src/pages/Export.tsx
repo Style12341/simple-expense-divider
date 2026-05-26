@@ -91,8 +91,7 @@ export default function Export() {
         const toPerson = peopleById[tx.to_person_id];
         const fromName = fromPerson?.name ?? tx.from_person_id.slice(0, 8);
         const toName = toPerson?.name ?? tx.to_person_id.slice(0, 8);
-        const status = tx.status === "paid" ? " [PAID]" : "";
-        textExport += `${fromName} -> ${toName}: ${formatMoneyUser(tx.amount, tx.currency)}${status}\n`;
+        textExport += `${fromName} -> ${toName}: ${formatMoneyUser(tx.amount, tx.currency)}\n`;
       }
     }
   }

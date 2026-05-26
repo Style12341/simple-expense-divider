@@ -14,7 +14,6 @@ describe("greedySettlement", () => {
     expect(txs.length).toBeGreaterThan(0);
     // Each transaction: debtor pays creditor
     for (const tx of txs) {
-      expect(tx.status).toBe("pending");
       expect(tx.currency).toBe("USD");
       expect(tx.group_id).toBe("g1");
     }

@@ -2,6 +2,7 @@ import { db } from "../db/database";
 
 export async function computeBalances(groupId: string): Promise<Record<string, Record<string, number>>> {
   const expenses = await db.expenses.where({ group_id: groupId }).filter((e) => !e.deleted_at).toArray();
+  const manualPayments = await db.manual_payments.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray();
   const balances: Record<string, Record<string, number>> = {};
 
   for (const exp of expenses) {
@@ -24,6 +25,17 @@ export async function computeBalances(groupId: string): Promise<Record<string, R
       if (!curBal[currency]) curBal[currency] = 0;
       curBal[currency] -= debtor.amount_owed;
     }
+  }
+
+  // Factor in manual payments: sender loses, receiver gains
+  for (const mp of manualPayments) {
+    if (!balances[mp.from_person_id]) balances[mp.from_person_id] = {};
+    if (!balances[mp.from_person_id]![mp.currency]) balances[mp.from_person_id]![mp.currency] = 0;
+    balances[mp.from_person_id]![mp.currency]! -= mp.amount;
+
+    if (!balances[mp.to_person_id]) balances[mp.to_person_id] = {};
+    if (!balances[mp.to_person_id]![mp.currency]) balances[mp.to_person_id]![mp.currency] = 0;
+    balances[mp.to_person_id]![mp.currency]! += mp.amount;
   }
 
   return balances;
