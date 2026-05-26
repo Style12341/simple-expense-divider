@@ -2,17 +2,16 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
 import { nowISO } from "../app/device";
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useMemo, useEffect, useRef } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
 import { computeAndSaveSettlement, createManualPayment, deleteManualPayment } from "../settlement/settlement";
 
 // ---- Balances ----
 function BalanceSummary({ groupId }: { groupId: string }) {
-  const [balances, setBalances] = useState<Record<string, Record<string, number>>>({});
+  const balances = useLiveQuery(() => computeBalances(groupId), [groupId]) ?? {};
   const people = useLiveQuery(() => db.people.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
-  useEffect(() => { computeBalances(groupId).then(setBalances); }, [groupId]);
 
   const entries = Object.entries(balances).flatMap(([pid, currencies]) =>
     Object.entries(currencies).map(([cur, bal]) => ({ person_id: pid, currency: cur, balance: bal })),
