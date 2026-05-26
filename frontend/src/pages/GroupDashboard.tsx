@@ -2,7 +2,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
 import { nowISO } from "../app/device";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
 import { computeAndSaveSettlement, markSettlementPaid } from "../settlement/settlement";
@@ -52,11 +52,13 @@ function SettlementSection({ groupId }: { groupId: string }) {
   };
 
   // Auto-compute on first load if no transactions exist
+  const initialized = useRef(false);
   useEffect(() => {
-    if (transactions.length === 0) {
+    if (!initialized.current && transactions.length === 0) {
+      initialized.current = true;
       computeAndSaveSettlement(groupId);
     }
-  }, [groupId]);
+  }, [groupId, transactions.length]);
 
   if (transactions.length === 0) return (
     <div className="space-y-2">

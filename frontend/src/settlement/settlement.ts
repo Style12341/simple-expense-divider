@@ -72,9 +72,19 @@ export async function computeAndSaveSettlement(groupId: string): Promise<Settlem
   // Merge with existing transactions to preserve paid status and IDs
   const existing = await db.settlement_transactions.where({ group_id: groupId }).toArray();
   const existingByKey = new Map<string, SettlementTransaction>();
+  const duplicateIds: string[] = [];
   for (const tx of existing) {
     const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
-    existingByKey.set(key, tx);
+    if (existingByKey.has(key)) {
+      // Duplicate detected — mark the older one for deletion
+      const prev = existingByKey.get(key)!;
+      duplicateIds.push(prev.created_at < tx.created_at ? prev.id : tx.id);
+      if (prev.created_at < tx.created_at) {
+        existingByKey.set(key, tx); // keep newer
+      }
+    } else {
+      existingByKey.set(key, tx);
+    }
   }
 
   const merged: SettlementTransaction[] = [];
@@ -102,7 +112,7 @@ export async function computeAndSaveSettlement(groupId: string): Promise<Settlem
   // Remove transactions that no longer exist in the computed settlement
   const toDelete = existing.filter((tx) => {
     const key = `${tx.from_person_id}|${tx.to_person_id}|${tx.currency}`;
-    return !usedKeys.has(key);
+    return !usedKeys.has(key) || duplicateIds.includes(tx.id);
   });
 
   await db.transaction("rw", [db.settlement_transactions], async () => {
