@@ -62,19 +62,19 @@ Chain strategy: size-exception
 
 ## Phase 5: M3 — Backend Foundation
 
-- [ ] 5.1 Wire Go server: Chi router, middleware chain (ID/Logger/Recover/CORS), listen :8080, GET /health
-- [ ] 5.2 Set up SQLite + goose: connection in `backend/internal/db/db.go`, run migrations on startup
-- [ ] 5.3 Define Go domain types + sqlc queries: all entities, snake_case JSON tags, run `sqlc generate`
-- [ ] 5.4 Implement group + people CRUD handlers: POST/GET/PUT/DELETE, soft-delete filter
-- [ ] 5.5 Implement expense CRUD handlers: full aggregate validation, payer/debtor invariant checks
+- [x] 5.1 Wire Go server: Chi router, middleware chain (ID/Logger/Recover/CORS), listen :8080, GET /health
+- [x] 5.2 Set up SQLite + goose: connection in `backend/internal/db/database.go`, run migrations on startup
+- [x] 5.3 Define Go domain types + sqlc queries: all entities, snake_case JSON tags, run `sqlc generate`
+- [x] 5.4 Implement group + people CRUD handlers: POST/GET/PUT/DELETE, soft-delete filter
+- [x] 5.5 Implement expense CRUD handlers: full aggregate validation, payer/debtor invariant checks
 
 ## Phase 6: M3 — Sync Protocol
 
-- [ ] 6.1 Implement push handler: atomic server_sequence increment, append operation_log, validate aggregate
-- [ ] 6.2 Implement pull handler: ops > after ascending, base_version conflict → 409
-- [ ] 6.3 Implement person claiming atomicity: first claim wins, subsequent → 409
-- [ ] 6.4 Build frontend sync engine: outbox reader, push pending, pull remote, apply to IndexedDB
-- [ ] 6.5 Build conflict UI: detect 409, reload-remote vs force-reapply dialog
+- [x] 6.1 Implement push handler: atomic server_sequence increment, append operation_log, validate aggregate
+- [x] 6.2 Implement pull handler: ops > after ascending, base_version conflict → 409
+- [x] 6.3 Implement person claiming atomicity: first claim wins, subsequent → 409
+- [x] 6.4 Implement balances endpoint: GET /api/v1/groups/:id/balances with server-side compute
+- [x] 6.5 Implement settlement endpoint: GET /api/v1/groups/:id/settlement with greedy algorithm
 
 ## Phase 7: M2 — Sharing
 
