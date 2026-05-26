@@ -1,0 +1,76 @@
+# openspec/config.yaml — simple-expense-divider
+schema: spec-driven
+
+context: |
+  Tech stack:
+    Frontend: Vite + TypeScript + React + Tailwind CSS + Dexie.js (PWA, IndexedDB)
+    Backend: Go + Chi router + SQLite + sqlc + Goose migrations + Docker
+  Architecture: Local-first PWA with Go sync backend. Offline-capable frontend
+    with IndexedDB. Server-mediated sync for shared groups. REST API at /api/v1.
+  TypeScript: strict mode planned. React 18+. Vite PWA plugin.
+  Go: standard library net/http + Chi. sqlc for query generation. Goose for migrations.
+
+rules:
+  proposal:
+    - Include rollback plan for risky changes
+    - Reference milestone from spec (currently pre-M1: no code exists)
+  specs:
+    - Use Given/When/Then for scenarios
+    - Use RFC 2119 keywords (MUST, SHALL, SHOULD, MAY)
+  design:
+    - Include sequence diagrams for complex flows (sync, join, itemized expense)
+    - Document architecture decisions with rationale
+  tasks:
+    - Group by phase, use hierarchical numbering
+    - Keep tasks completable in one session
+    - Milestone 1 (local-only app) is the first target
+  apply:
+    - Follow existing code patterns once established
+    - Frontend: React components, hooks, pages pattern
+    - Backend: Chi handlers, domain packages, sqlc queries
+    tdd: false
+    test_command: ""
+  verify:
+    test_command: ""
+    build_command: ""
+    coverage_threshold: 0
+  archive:
+    - Warn before merging destructive deltas
+
+testing:
+  strict_tdd: false
+  reason: "No project code, test runner, or CI exists yet. Strict TDD will be enabled once the first test framework is configured."
+  detected: "2026-05-26"
+  runner:
+    available: false
+    command: ""
+    framework: "none"
+  layers:
+    unit:
+      available: false
+      tool: "—"
+    integration:
+      available: false
+      tool: "—"
+    e2e:
+      available: false
+      tool: "—"
+  coverage:
+    available: false
+    command: "—"
+  quality:
+    linter:
+      available: false
+      command: "—"
+    type_checker:
+      available: false
+      command: "—"
+    formatter:
+      available: false
+      command: "—"
+  planned:
+    - "Go: go test (stdlib), golden files"
+    - "Frontend: vitest + @testing-library/react"
+    - "E2E: playwright (future milestone)"
+    - "Linting: golangci-lint (Go), eslint (TS)"
+    - "Coverage: go test -cover, vitest --coverage"
