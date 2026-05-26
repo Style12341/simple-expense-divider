@@ -546,3 +546,85 @@ The sync operation log SHALL be append-only. Server SHALL NOT modify or delete a
 - GIVEN accepted operations with server_sequence 1-10
 - WHEN an attempt is made to delete operation 5
 - THEN the system SHALL reject (append-only) or the delete itself creates a new operation in the log
+
+---
+
+## Capability 11: M5 — Manual Payments
+
+### Requirement: Manual Payment CRUD
+The system MUST allow users to record arbitrary cash transfers between group members that are not tied to specific expenses. A manual payment records a real-world payment (cash, bank transfer) and SHALL affect balance calculation.
+
+#### Scenario: Create manual payment
+- GIVEN a group with people Alice and Bob
+- WHEN user records "Bob paid Alice $50" as a manual payment
+- THEN a `manual_payment` record is created with from_person_id=Bob, to_person_id=Alice, amount=5000, currency=USD
+- AND the record is stored in IndexedDB with sync_status=pending
+
+#### Scenario: List manual payments
+- GIVEN a group with 2 manual payments
+- WHEN the group dashboard loads
+- THEN both payments are visible with from/to names and amounts
+- AND payments are sorted by date descending
+
+#### Scenario: Delete manual payment
+- GIVEN an existing manual payment
+- WHEN user deletes it
+- THEN the record is soft-deleted (deleted_at set)
+- AND balances are recalculated without this payment
+
+### Requirement: Balance Calculation with Manual Payments
+The `computeBalances()` function MUST factor in manual payments. Net balance SHALL be computed as:
+
+```
+net_balance = sum(expense_amounts_paid) - sum(expense_amounts_owed)
+            + sum(manual_payments_received) - sum(manual_payments_sent)
+```
+
+#### Scenario: Manual payment reduces debt
+- GIVEN expense-based balances: Alice +$60, Bob -$30, Cara -$30
+- AND a manual payment: Bob paid Alice $20
+- WHEN balances are computed
+- THEN Alice net = +$40, Bob net = -$10, Cara net = -$30
+- AND settlement shows Bob pays Alice $10 (not $30)
+
+#### Scenario: Manual payment creates net positive
+- GIVEN expense-based balances: Bob -$30
+- AND a manual payment: Alice paid Bob $50
+- WHEN balances are computed
+- THEN Bob net = +$20 (receives money overall)
+- AND settlement shows Alice pays Bob $20
+
+#### Scenario: Manual payment in different currency
+- GIVEN expenses in USD and a manual payment in ARS
+- WHEN balances are computed
+- THEN balances are tracked per currency separately
+- AND the ARS payment only affects ARS balances
+
+### Requirement: Manual Payment Form
+The UI MUST provide a form to record manual payments with fields: from person, to person, amount, currency, date, and optional notes.
+
+#### Scenario: Form validation
+- GIVEN the manual payment form
+- WHEN user tries to submit with from_person = to_person
+- THEN form shows error "Sender and receiver must be different"
+
+#### Scenario: Amount must be positive
+- GIVEN the manual payment form
+- WHEN user enters amount 0 or negative
+- THEN form shows error "Amount must be positive"
+
+### Requirement: Manual Payment in Settlement View
+The settlement section of GroupDashboard SHALL show both computed settlement transactions and manual payments, clearly distinguished.
+
+#### Scenario: Both computed and manual shown
+- GIVEN a computed settlement: Bob owes Alice $30
+- AND a manual payment: Bob paid Alice $30
+- WHEN balances are computed
+- THEN net balance is zero (debt is settled)
+- AND the manual payment is shown with a label "Manual payment"
+
+#### Scenario: Settlement recalculates after manual payment
+- GIVEN a manual payment is added
+- WHEN the settlement is recalculated
+- THEN settlement transactions reflect the updated net balances
+- AND previously marked-as-paid transactions are preserved if their from/to/currency key still matches

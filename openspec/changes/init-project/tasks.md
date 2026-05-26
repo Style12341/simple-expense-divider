@@ -94,6 +94,8 @@ Chain strategy: size-exception
 - [ ] 9.1 Implement exact DP settlement in TS + Go: ≤18 non-zero balances, minimize transaction count
 - [ ] 9.2 Create golden fixtures in `tests/fixtures/settlement/`: equal, remainder, multi-currency, DP cases
 - [ ] 9.3 Wire mark-as-paid persistence, update Export to show paid/pending status
+- [ ] 9.4 Add ManualPayment entity: TypeScript types, Dexie table, Go domain type, SQLite migration. Fields: id, group_id, from_person_id, to_person_id, amount (integer minor units), currency, date, notes, created_at, updated_at, sync_status
+- [ ] 9.5 Factor manual payments into balance calculation: `net_balance = expense_balance + received_payments - sent_payments`. Update `computeBalances()` in both TS and Go. Add ManualPaymentForm component. Show manual payments in GroupDashboard settlement section.
 
 ## Phase 10: M6 — Soft Realtime
 

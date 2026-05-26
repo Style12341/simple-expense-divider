@@ -80,6 +80,7 @@ App (BrowserRouter)
 | `expense_items` | `id` | `expense_id`, `position` | |
 | `expense_item_debtors` | `[expense_item_id, person_id]` | `expense_item_id` | |
 | `settlement_transactions` | `id` | `group_id`, `status` | |
+| `manual_payments` | `id` | `group_id`, `from_person_id`, `to_person_id` | user-entered cash transfers |
 | `sync_operations` | `id` | `group_id`, `entity_id`, `action` | outbox |
 | `sync_state` | `group_id` | — | `last_pulled_seq`, `last_pushed_seq` |
 | `device_identity` | `id` (singleton) | — | device UUID |
@@ -163,6 +164,16 @@ CREATE TABLE settlement_transactions (
     created_at TEXT NOT NULL, paid_at TEXT
 );
 
+CREATE TABLE manual_payments (
+    id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES groups(id),
+    from_person_id TEXT NOT NULL, to_person_id TEXT NOT NULL,
+    amount INTEGER NOT NULL, currency TEXT NOT NULL,
+    date TEXT NOT NULL, notes TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'pending'
+);
+CREATE INDEX idx_manual_payments_group ON manual_payments(group_id);
+
 CREATE TABLE sync_operations (
     id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES groups(id),
     entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL,
@@ -211,6 +222,9 @@ PUT    /groups/:id/expenses/:eid
 DELETE /groups/:id/expenses/:eid
 GET    /groups/:id/balances
 GET    /groups/:id/settlement
+POST   /groups/:id/manual-payments
+GET    /groups/:id/manual-payments
+DELETE /groups/:id/manual-payments/:mid
 POST   /groups/:id/sync/push
 GET    /groups/:id/sync/pull?after={seq}
 GET    /groups/:id/sync/state
