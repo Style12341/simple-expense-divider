@@ -1,5 +1,5 @@
 import { db } from "./database";
-import { generateId, nowISO } from "../app/device";
+import { generateId, nowISO, getOrCreateDeviceIdentity } from "../app/device";
 import type {
   Expense,
   ExpensePayer,
@@ -186,9 +186,10 @@ export async function deleteExpense(
   await db.sync_operations.put(syncOp);
 }
 
-/** Fetch the device ID from the identity table */
+/** Fetch the device ID from the identity table, auto-initializing if needed */
 export async function getDeviceId(): Promise<string> {
   const identity = await db.device_identity.get("self");
-  if (!identity) throw new Error("Device identity not initialized");
-  return identity.id;
+  if (identity) return identity.id;
+  // Race condition recovery: identity not yet written, create it now
+  return getOrCreateDeviceIdentity();
 }
