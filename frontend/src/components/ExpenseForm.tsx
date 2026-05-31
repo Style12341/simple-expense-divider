@@ -54,18 +54,29 @@ export function ExpenseForm({
   const [saving, setSaving] = useState(false);
 
   // Sync state when initialValues resolves with real data (async edit mode)
-  const synced = useRef(false);
+  const syncedItems = useRef(false);
+  const syncedPayers = useRef(false);
   useEffect(() => {
-    if (synced.current) return;
-    const hasData = initialValues?.items?.length || initialValues?.payers?.length;
-    if (hasData && initialValues) {
-      synced.current = true;
-      setPayers(initialValues.payers ?? []);
+    if (!initialValues) return;
+
+    // Sync payers/debtors/splitMode when they arrive
+    if (!syncedPayers.current && initialValues.payers?.length) {
+      syncedPayers.current = true;
+      setPayers(initialValues.payers);
       setDebtors(initialValues.debtors ?? []);
       setSplitMode(initialValues.split_mode ?? "expense_level");
-      setItems(initialValues.items ?? []);
     }
-  }, [initialValues?.items, initialValues?.payers, initialValues?.debtors, initialValues?.split_mode]);
+
+    // Sync items separately — they may load after payers
+    if (!syncedItems.current && initialValues.items && initialValues.items.length > 0) {
+      syncedItems.current = true;
+      setItems(initialValues.items);
+      // Ensure splitMode reflects itemized expenses
+      if (initialValues.split_mode === "itemized") {
+        setSplitMode("itemized");
+      }
+    }
+  }, [initialValues?.items, initialValues?.payers]);
 
   // Compute derived expense debtors from items when in itemized mode
   const derivedDebtors = useMemo(() => {
