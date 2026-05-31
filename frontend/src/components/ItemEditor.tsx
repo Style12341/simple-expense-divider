@@ -61,6 +61,92 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
     recomputeDebtors(itemIndex, ids, mode);
   };
 
+  // Pure function: compute debtor amounts for a given amount and split mode
+  const computeSplit = (
+    amount: number,
+    ids: string[],
+    mode: SplitMode,
+    itemId: string,
+  ): Record<string, number> | null => {
+    if (ids.length === 0 || amount <= 0) return null;
+    try {
+      switch (mode) {
+        case "equal": {
+          const result = equalSplit(amount, ids);
+          // equalSplit already guarantees deterministic total via remainder distribution
+          return result;
+        }
+        case "manual": {
+          const allocs = rawAllocs[itemId] ?? {};
+          const manual: Record<string, number> = {};
+          for (const id of ids) {
+            manual[id] = Math.round((Number(allocs[id]) || 0) * 100);
+          }
+          const total = Object.values(manual).reduce((s, v) => s + v, 0);
+          if (total !== amount) return null;
+          return manual;
+        }
+        case "percentage": {
+          const allocs = rawAllocs[itemId] ?? {};
+          let totalPct = 0;
+          const pcts: { id: string; pct: number }[] = [];
+          for (const id of ids) {
+            const pct = Number(allocs[id]) || 0;
+            pcts.push({ id, pct });
+            totalPct += pct;
+          }
+          if (Math.abs(totalPct - 100) > 0.01) return null;
+          // Compute integer shares with remainder distribution
+          let remaining = amount;
+          const result: Record<string, number> = {};
+          const shares = pcts.map(({ id, pct }) => ({
+            id,
+            share: Math.floor(amount * pct / 100),
+          }));
+          for (const { id, share } of shares) {
+            result[id] = share;
+            remaining -= share;
+          }
+          // Distribute remaining cents to largest-share debtors
+          const sorted = [...shares].sort((a, b) => b.share - a.share);
+          for (let r = 0; r < remaining && r < sorted.length; r++) {
+            result[sorted[r]!.id]! += 1;
+          }
+          return result;
+        }
+        case "weight": {
+          const allocs = rawAllocs[itemId] ?? {};
+          const weights: { id: string; w: number }[] = [];
+          let totalWeight = 0;
+          for (const id of ids) {
+            const w = Number(allocs[id]) || 1;
+            weights.push({ id, w });
+            totalWeight += w;
+          }
+          // Compute integer shares with remainder distribution
+          let remaining = amount;
+          const result: Record<string, number> = {};
+          const shares = weights.map(({ id, w }) => ({
+            id,
+            share: Math.floor(amount * w / totalWeight),
+          }));
+          for (const { id, share } of shares) {
+            result[id] = share;
+            remaining -= share;
+          }
+          const sorted = [...shares].sort((a, b) => b.share - a.share);
+          for (let r = 0; r < remaining && r < sorted.length; r++) {
+            result[sorted[r]!.id]! += 1;
+          }
+          return result;
+        }
+      }
+    } catch {
+      return null;
+    }
+  };
+
+  // Recompute debtors on mode/people change and update state
   const recomputeDebtors = (
     itemIndex: number,
     debtorIds: Set<string>,
@@ -72,69 +158,14 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
       handleUpdateItem(itemIndex, { debtors: [] });
       return;
     }
-
     const itemId = item.id ?? String(itemIndex);
     setItemModes((prev) => ({ ...prev, [itemId]: mode }));
 
-    let result: Record<string, number> = {};
-    try {
-      switch (mode) {
-        case "equal":
-          result = equalSplit(item.amount, ids);
-          break;
-        case "manual": {
-          const allocs = rawAllocs[itemId] ?? {};
-          const manual: Record<string, number> = {};
-          for (const id of ids) {
-            manual[id] = Math.round((Number(allocs[id]) || 0) * 100);
-          }
-          const total = Object.values(manual).reduce((s, v) => s + v, 0);
-          if (total !== item.amount) {
-            // Don't update debtors if manual doesn't match
-            return;
-          }
-          result = manual;
-          break;
-        }
-        case "percentage": {
-          const allocs = rawAllocs[itemId] ?? {};
-          let totalPct = 0;
-          const percentages: Record<string, number> = {};
-          for (const id of ids) {
-            const pct = Number(allocs[id]) || 0;
-            percentages[id] = pct;
-            totalPct += pct;
-          }
-          if (Math.abs(totalPct - 100) > 0.01) return;
-          // Simple percentage computation
-          for (const id of ids) {
-            result[id] = Math.round((item.amount * (percentages[id] ?? 0)) / 100);
-          }
-          break;
-        }
-        case "weight": {
-          const allocs = rawAllocs[itemId] ?? {};
-          const weights: Record<string, number> = {};
-          let totalWeight = 0;
-          for (const id of ids) {
-            weights[id] = Number(allocs[id]) || 1;
-            totalWeight += weights[id] ?? 0;
-          }
-          for (const id of ids) {
-            result[id] = Math.round((item.amount * (weights[id] ?? 1)) / totalWeight);
-          }
-          break;
-        }
-      }
-    } catch {
-      return;
-    }
+    const result = computeSplit(item.amount, ids, mode, itemId);
+    if (!result) return;
 
     const debtors: ExpenseItemDebtorInput[] = Object.entries(result).map(
-      ([person_id, amount_owed]) => ({
-        person_id,
-        amount_owed,
-      }),
+      ([person_id, amount_owed]) => ({ person_id, amount_owed }),
     );
     handleUpdateItem(itemIndex, { debtors });
   };
@@ -234,10 +265,25 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
       dist[idx] = { ...dist[idx]!, amount: dist[idx]!.amount + 1 };
     }
 
-    // Replace items: regular items with distributed amounts, no resto
+    // Recalculate debtors for each item with new amounts
+    const recalculated = dist.map((item, i) => {
+      const original = regularItems[i];
+      if (!original || original.debtors.length === 0) return item;
+      const ids = new Set(original.debtors.map((d) => d.person_id));
+      const itemId = item.id ?? String(i);
+      const mode = itemModes[itemId] ?? "equal";
+      const result = computeSplit(item.amount, Array.from(ids), mode, itemId);
+      if (!result) return item;
+      const debtors: ExpenseItemDebtorInput[] = Object.entries(result).map(
+        ([person_id, amount_owed]) => ({ person_id, amount_owed }),
+      );
+      return { ...item, debtors };
+    });
+
+    // Replace items: regular items with distributed amounts and recalculated debtors, no resto
     const nonRegular = items.filter((i) => i.kind !== "rest" && i.kind !== "regular");
-    skipSync.current = true; // Prevent effect from recreating Resto
-    onChange([...dist, ...nonRegular]);
+    skipSync.current = true;
+    onChange([...recalculated, ...nonRegular]);
   };
 
   return (
@@ -285,6 +331,13 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
                       onChange={(e) => {
                         const val = Math.round((Number(e.target.value) || 0) * 100);
                         handleUpdateItem(index, { amount: val });
+                      }}
+                      onBlur={() => {
+                        // Recalculate debtors when amount changes and debtors exist
+                        if (item.debtors.length > 0) {
+                          const ids = new Set(item.debtors.map((d) => d.person_id));
+                          recomputeDebtors(index, ids, itemModes[itemId] ?? "equal");
+                        }
                       }}
                       placeholder="0.00"
                       className="w-24 text-right"
