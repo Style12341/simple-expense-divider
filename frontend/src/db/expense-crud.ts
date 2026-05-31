@@ -135,17 +135,32 @@ export async function updateExpense(params: CreateExpenseParams & {
   currentVersion: number;
 }): Promise<Expense> {
   const now = nowISO();
+  const splitMode = params.splitMode ?? "expense_level";
 
-  await db.transaction("rw", [db.expenses, db.expense_payers, db.expense_debtors, db.sync_operations], async () => {
+  const allTables: any[] = [db.expenses, db.expense_payers, db.expense_debtors, db.sync_operations];
+  if (splitMode === "itemized") {
+    allTables.push(db.expense_items, db.expense_item_debtors);
+  }
+
+  await db.transaction("rw", allTables, async () => {
     const old = await db.expenses.get(params.expenseId);
     if (!old || old.deleted_at) {
       throw new Error("Expense not found");
     }
 
+    // Soft-delete old expense
     await db.expenses.update(params.expenseId, {
       deleted_at: now,
       updated_at: now,
     });
+
+    // Soft-delete old items and debtors
+    if (splitMode === "itemized") {
+      const oldItems = await db.expense_items.where({ expense_id: params.expenseId }).toArray();
+      for (const item of oldItems) {
+        await db.expense_items.update(item.id, { deleted_at: now, updated_at: now });
+      }
+    }
 
     const newId = generateId();
     const payers: ExpensePayer[] = params.payers.map((p) => ({
@@ -157,7 +172,7 @@ export async function updateExpense(params: CreateExpenseParams & {
       expense_id: newId,
       person_id: d.person_id,
       amount_owed: d.amount_owed,
-      source: "direct" as const,
+      source: (d.source as "direct" | "derived_from_items") ?? "direct",
     }));
 
     const validation = validateExpense({ amount: params.amount }, payers, debtors);
@@ -172,13 +187,40 @@ export async function updateExpense(params: CreateExpenseParams & {
       amount: params.amount,
       currency: params.group.default_currency,
       date: params.date,
-      split_mode: "expense_level",
+      split_mode: splitMode,
       notes: params.notes,
       base_version: params.currentVersion + 1,
       created_at: now,
       updated_at: now,
       sync_status: "pending",
     };
+
+    // Build items if itemized
+    const expenseItems: ExpenseItem[] = [];
+    const itemDebtors: ExpenseItemDebtor[] = [];
+    if (params.items && params.items.length > 0 && splitMode === "itemized") {
+      for (const [idx, item] of params.items.entries()) {
+        const itemId = item.id && !item.id.startsWith("item_") ? item.id : generateId();
+        expenseItems.push({
+          id: itemId,
+          expense_id: newId,
+          description: item.description || `Item ${idx + 1}`,
+          amount: item.amount,
+          kind: item.kind ?? "regular",
+          position: idx,
+          created_at: now,
+          updated_at: now,
+          sync_status: "pending",
+        });
+        for (const d of item.debtors ?? []) {
+          itemDebtors.push({
+            expense_item_id: itemId,
+            person_id: d.person_id,
+            amount_owed: d.amount_owed,
+          });
+        }
+      }
+    }
 
     const syncOp: SyncOperation = {
       id: generateId(),
@@ -191,6 +233,8 @@ export async function updateExpense(params: CreateExpenseParams & {
         expense,
         payers,
         debtors,
+        items: expenseItems,
+        item_debtors: itemDebtors,
       }),
       client_created_at: now,
       device_id: params.deviceId,
@@ -201,6 +245,10 @@ export async function updateExpense(params: CreateExpenseParams & {
     await db.expense_payers.bulkPut(payers);
     await db.expense_debtors.bulkPut(debtors);
     await db.sync_operations.put(syncOp);
+    if (expenseItems.length > 0) {
+      await db.expense_items.bulkPut(expenseItems);
+      await db.expense_item_debtors.bulkPut(itemDebtors);
+    }
   });
 
   return { id: params.expenseId } as Expense;

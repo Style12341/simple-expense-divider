@@ -16,6 +16,24 @@ export default function EditExpense() {
 
   const currentPayers = useLiveQuery(() => db.expense_payers.where({ expense_id: expenseId ?? "" }).toArray(), [expenseId]);
   const currentDebtors = useLiveQuery(() => db.expense_debtors.where({ expense_id: expenseId ?? "" }).toArray(), [expenseId]);
+  // Load items for itemized expenses
+  const currentItems = useLiveQuery(async () => {
+    if (!expenseId) return [];
+    const items = await db.expense_items.where({ expense_id: expenseId }).filter((i) => !i.deleted_at).toArray();
+    const result = [];
+    for (const item of items) {
+      const debtors = await db.expense_item_debtors.where({ expense_item_id: item.id }).toArray();
+      result.push({
+        id: item.id,
+        description: item.description,
+        amount: item.amount,
+        kind: item.kind,
+        position: item.position,
+        debtors: debtors.map((d) => ({ person_id: d.person_id, amount_owed: d.amount_owed })),
+      });
+    }
+    return result;
+  }, [expenseId]);
 
   if (!group || !expense || !groupId || !expenseId) return <p className="text-slate-500">Loading...</p>;
 
@@ -60,6 +78,7 @@ export default function EditExpense() {
           payers: currentPayers ?? [],
           debtors: currentDebtors ?? [],
           split_mode: expense.split_mode,
+          items: currentItems ?? [],
         }}
         people={people}
         currency={group.default_currency}
