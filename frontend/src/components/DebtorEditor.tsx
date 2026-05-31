@@ -8,6 +8,7 @@ import {
   percentageSplit,
   weightSplit,
 } from "../domain/splits";
+import { Input } from "./ui/input";
 
 interface DebtorEditorProps {
   debtors: ExpenseDebtor[];
@@ -182,7 +183,7 @@ export function DebtorEditor({
                 <span className="text-sm text-slate-700 w-24">
                   {peopleById[d.person_id]?.name ?? d.person_id.slice(0, 8)}
                 </span>
-                <input
+                <Input
                   type="text"
                   inputMode={mode === "percentage" ? "numeric" : "decimal"}
                   value={allocations[d.person_id] ?? ""}
@@ -197,7 +198,7 @@ export function DebtorEditor({
                         ? "1"
                         : "0.00"
                   }
-                  className="w-24 px-2 py-1 border border-slate-300 rounded-md text-right focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                  className="w-24 text-right text-sm"
                 />
               </div>
             ))}

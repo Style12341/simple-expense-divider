@@ -8,6 +8,7 @@ import type { BalanceMap, SettlementTransaction } from "../domain/types";
 import { usePeople } from "../hooks/usePeople";
 import { useGroup } from "../hooks/useGroup";
 import { formatMoney } from "../lib/money";
+import { Button } from "../components/ui/button";
 
 export default function Export() {
   const { groupId } = useParams<{ groupId: string }>();
@@ -112,18 +113,12 @@ export default function Export() {
       </div>
 
       <div className="flex gap-3">
-        <button
-          onClick={handleCopy}
-          className="py-2 px-4 bg-blue-800 text-white font-medium rounded-md hover:bg-blue-700 transition"
-        >
+        <Button onClick={handleCopy}>
           {copied ? "Copied!" : "Copy to Clipboard"}
-        </button>
-        <button
-          onClick={refresh}
-          className="py-2 px-4 bg-slate-200 text-slate-700 font-medium rounded-md hover:bg-slate-300 transition"
-        >
+        </Button>
+        <Button variant="secondary" onClick={refresh}>
           Refresh
-        </button>
+        </Button>
       </div>
 
       <pre className="bg-white border border-slate-200 rounded-lg p-4 text-sm text-slate-800 whitespace-pre-wrap font-mono">

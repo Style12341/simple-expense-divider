@@ -5,6 +5,9 @@ import { db } from "../db/database";
 import { createGroupWithSync } from "../db/group-crud";
 import { getDeviceId } from "../db/expense-crud";
 import { validateGroup } from "../domain/validation";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Card, CardContent } from "../components/ui/card";
 
 function GroupList() {
   const groups = useLiveQuery(() => db.groups.filter((g) => !g.deleted_at).toArray());
@@ -15,9 +18,13 @@ function GroupList() {
     <ul className="space-y-2">
       {groups.map((g) => (
         <li key={g.id}>
-          <Link to={`/groups/${g.id}`} className="block p-4 bg-white rounded-lg border border-slate-200 hover:border-blue-400 hover:shadow-sm transition">
-            <div className="font-semibold text-slate-800">{g.name}</div>
-            <div className="text-xs text-slate-500 mt-1">Created {new Date(g.created_at).toLocaleDateString()}</div>
+          <Link to={`/groups/${g.id}`}>
+            <Card className="hover:border-blue-400 hover:shadow-sm transition cursor-pointer">
+              <CardContent>
+                <div className="font-semibold text-slate-800">{g.name}</div>
+                <div className="text-xs text-slate-500 mt-1">Created {new Date(g.created_at).toLocaleDateString()}</div>
+              </CardContent>
+            </Card>
           </Link>
         </li>
       ))}
@@ -57,11 +64,11 @@ function GroupCreateForm() {
       <h2 className="font-semibold text-slate-700">Create Group</h2>
       <div>
         <label htmlFor="group-name" className="block text-sm font-medium text-slate-600 mb-1">Name</label>
-        <input id="group-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Bariloche Trip" className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent" autoFocus />
+        <Input id="group-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Bariloche Trip" autoFocus />
       </div>
       <div>
         <label htmlFor="group-currency" className="block text-sm font-medium text-slate-600 mb-1">Currency</label>
-        <select id="group-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+        <select id="group-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="w-full h-8 rounded-lg border border-input bg-transparent px-2.5 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
           <option value="USD">USD</option>
           <option value="EUR">EUR</option>
           <option value="ARS">ARS</option>
@@ -71,9 +78,9 @@ function GroupCreateForm() {
         </select>
       </div>
       {error && <p className="text-red-600 text-sm">{error}</p>}
-      <button type="submit" disabled={saving} className="w-full py-2 px-4 bg-blue-800 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 transition">
+      <Button type="submit" disabled={saving} className="w-full">
         {saving ? "Creating..." : "Create Group"}
-      </button>
+      </Button>
     </form>
   );
 }

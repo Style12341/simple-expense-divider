@@ -5,6 +5,8 @@ import { createPerson, deletePerson } from "../db/people-crud";
 import { usePeople } from "../hooks/usePeople";
 import { useState, useCallback } from "react";
 import type { Person } from "../domain/types";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 
 function PersonAddForm({
   groupId,
@@ -49,33 +51,30 @@ function PersonAddForm({
           <label className="block text-sm font-medium text-slate-600 mb-1">
             Name
           </label>
-          <input
+          <Input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Alice"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
         </div>
         <div className="flex-1">
           <label className="block text-sm font-medium text-slate-600 mb-1">
             Email (optional)
           </label>
-          <input
+          <Input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="alice@example.com"
-            className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           />
         </div>
-        <button
+        <Button
           type="submit"
           disabled={saving || !name.trim()}
-          className="py-2 px-4 bg-blue-800 text-white font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 transition min-w-20"
         >
           {saving ? "..." : "Add"}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -136,12 +135,13 @@ export default function People() {
                     </span>
                   )}
                 </div>
-                <button
+                <Button
+                  variant="destructive"
+                  size="sm"
                   onClick={() => handleDelete(p.id, p.name)}
-                  className="text-sm text-red-600 hover:text-red-800 transition"
                 >
                   Remove
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

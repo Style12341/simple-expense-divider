@@ -6,6 +6,8 @@ import type { ExpenseInput } from "../domain/schemas";
 import { useState } from "react";
 import type { ExpensePayer, ExpenseDebtor, Person } from "../domain/types";
 import { toMinorUnits } from "../lib/money";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 interface ExpenseFormProps {
   initialValues?: {
@@ -111,13 +113,9 @@ export function ExpenseForm({
         <h1 className="text-2xl font-bold text-slate-800">{submitLabel}</h1>
         <div className="flex gap-3">
           {onDelete && (
-            <button
-              type="button"
-              onClick={onDelete}
-              className="text-sm text-red-600 hover:text-red-800 transition"
-            >
+            <Button type="button" variant="destructive" size="sm" onClick={onDelete}>
               Delete
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -141,12 +139,11 @@ export function ExpenseForm({
               <label className="block text-sm font-medium text-slate-600 mb-1">
                 Description
               </label>
-              <input
+              <Input
                 type="text"
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 placeholder="Dinner at Luigi's"
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 required
               />
             </div>
@@ -160,13 +157,12 @@ export function ExpenseForm({
                 <label className="block text-sm font-medium text-slate-600 mb-1">
                   Amount ({currency})
                 </label>
-                <input
+                <Input
                   type="text"
                   inputMode="decimal"
                   value={field.state.value}
                   onChange={(e) => field.handleChange(e.target.value)}
                   placeholder="0.00"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
                 />
               </div>
@@ -179,11 +175,10 @@ export function ExpenseForm({
                 <label className="block text-sm font-medium text-slate-600 mb-1">
                   Date
                 </label>
-                <input
+                <Input
                   type="date"
                   value={field.state.value}
                   onChange={(e) => field.handleChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   required
                 />
               </div>
@@ -215,19 +210,19 @@ export function ExpenseForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 rows={2}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
               />
             </div>
           )}
         </form.Field>
 
-        <button
+        <Button
           type="submit"
           disabled={saving}
-          className="w-full py-3 px-4 bg-blue-800 text-white font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+          className="w-full"
         >
           {saving ? "Saving..." : submitLabel}
-        </button>
+        </Button>
       </form>
     </div>
   );

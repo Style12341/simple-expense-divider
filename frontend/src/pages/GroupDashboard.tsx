@@ -1,7 +1,6 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
-import { nowISO } from "../app/device";
 import { useMemo, useEffect, useRef } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
@@ -9,6 +8,8 @@ import { computeAndSaveSettlement, createManualPayment, deleteManualPayment } fr
 import { usePeople } from "../hooks/usePeople";
 import { useGroup } from "../hooks/useGroup";
 import { useExpenses } from "../hooks/useExpenses";
+import { deleteGroup } from "../db/group-crud";
+import { Button, buttonVariants } from "../components/ui/button";
 
 function BalanceSummary({ groupId }: { groupId: string }) {
   const balances = useLiveQuery(() => computeBalances(groupId), [groupId]) ?? {};
@@ -91,7 +92,7 @@ function SettlementSection({ groupId }: { groupId: string }) {
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-400">{mp.date}</span>
-                    <button onClick={() => handleDeletePayment(mp.id)} className="text-xs text-red-500 hover:text-red-700">×</button>
+                    <Button variant="ghost" size="icon-xs" onClick={() => handleDeletePayment(mp.id)}>×</Button>
                   </div>
                 </li>
               );
@@ -113,12 +114,13 @@ function SettlementSection({ groupId }: { groupId: string }) {
                     {from?.name ?? tx.from_person_id.slice(0, 8)} → {to?.name ?? tx.to_person_id.slice(0, 8)}
                     : {(tx.amount / 100).toFixed(2)} {tx.currency}
                   </span>
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="xs"
                     onClick={() => handleRecordPayment(tx)}
-                    className="text-xs text-blue-600 hover:text-blue-800 font-medium"
                   >
                     Record as paid
-                  </button>
+                  </Button>
                 </li>
               );
             })}
@@ -133,7 +135,7 @@ function GroupHeader({ group }: { group: Group }) {
   const navigate = useNavigate();
   const handleDeleteGroup = async () => {
     if (!confirm(`Delete "${group.name}"? This will hide the group.`)) return;
-    await db.groups.update(group.id, { deleted_at: nowISO(), updated_at: nowISO() });
+    await deleteGroup(group.id);
     navigate("/");
   };
   return (
@@ -142,7 +144,7 @@ function GroupHeader({ group }: { group: Group }) {
         <h1 className="text-2xl font-bold text-slate-800">{group.name}</h1>
         <p className="text-sm text-slate-500">Currency: {group.default_currency}</p>
       </div>
-      <button onClick={handleDeleteGroup} className="text-sm text-red-600 hover:text-red-800 transition">Delete Group</button>
+      <Button variant="destructive" size="sm" onClick={handleDeleteGroup}>Delete Group</Button>
     </div>
   );
 }
@@ -150,9 +152,9 @@ function GroupHeader({ group }: { group: Group }) {
 function QuickActions({ groupId }: { groupId: string }) {
   return (
     <div className="grid grid-cols-3 gap-2 mb-6">
-      <Link to={`/groups/${groupId}/expenses/new`} className="py-3 px-3 bg-blue-800 text-white text-sm font-medium rounded-lg text-center hover:bg-blue-700 transition">Add Expense</Link>
-      <Link to={`/groups/${groupId}/people`} className="py-3 px-3 bg-slate-200 text-slate-700 text-sm font-medium rounded-lg text-center hover:bg-slate-300 transition">People</Link>
-      <Link to={`/groups/${groupId}/export`} className="py-3 px-3 bg-slate-200 text-slate-700 text-sm font-medium rounded-lg text-center hover:bg-slate-300 transition">Export</Link>
+      <Link to={`/groups/${groupId}/expenses/new`} className={buttonVariants({ className: "py-3 h-auto" })}>Add Expense</Link>
+      <Link to={`/groups/${groupId}/people`} className={buttonVariants({ variant: "secondary", className: "py-3 h-auto" })}>People</Link>
+      <Link to={`/groups/${groupId}/export`} className={buttonVariants({ variant: "secondary", className: "py-3 h-auto" })}>Export</Link>
     </div>
   );
 }

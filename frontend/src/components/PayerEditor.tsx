@@ -1,6 +1,7 @@
 import { PersonSelect } from "./PersonSelect";
 import type { ExpensePayer, Person } from "../domain/types";
 import { useMemo, useState } from "react";
+import { Input } from "./ui/input";
 
 interface PayerEditorProps {
   payers: ExpensePayer[];
@@ -64,13 +65,12 @@ export function PayerEditor({
           <label className="w-24 text-sm text-slate-700 truncate">
             {peopleById[payer.person_id]?.name ?? payer.person_id.slice(0, 8)}
           </label>
-          <input
+          <Input
             type="text"
             inputMode="decimal"
             value={displayValue(payer)}
             onChange={(e) => handleAmount(payer.person_id, e.target.value)}
             onBlur={() => {
-              // Clear raw string on blur so display reflects committed value
               setRawAmounts((prev) => {
                 const next = { ...prev };
                 delete next[payer.person_id];
@@ -78,7 +78,7 @@ export function PayerEditor({
               });
             }}
             placeholder="0.00"
-            className="w-28 px-3 py-1.5 border border-slate-300 rounded-md text-right focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-28 text-right"
           />
         </div>
       ))}
