@@ -169,7 +169,11 @@ export function ExpenseForm({
     },
   });
 
-  const amountMinor = payers.reduce((s, p) => s + p.amount_paid, 0);
+  // Track expense amount reactively (separate state synced with form field)
+  const [trackedAmountStr, setTrackedAmountStr] = useState(
+    initialValues?.amount ? (initialValues.amount / 100).toFixed(2) : "",
+  );
+  const amountMinor = toMinorUnits(trackedAmountStr || "0");
 
   return (
     <div className="space-y-6">
@@ -225,7 +229,10 @@ export function ExpenseForm({
                   type="text"
                   inputMode="decimal"
                   value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
+                  onChange={(e) => {
+                    setTrackedAmountStr(e.target.value);
+                    field.handleChange(e.target.value);
+                  }}
                   placeholder="0.00"
                   required
                 />
