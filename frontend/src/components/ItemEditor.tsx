@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { PersonSelect } from "./PersonSelect";
 import type { Person } from "../domain/types";
 import type { ExpenseItemInput, ExpenseItemDebtorInput } from "../domain/schemas";
@@ -176,39 +176,44 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
   const regularItems = items.filter((item) => item.kind === "regular");
   const regularTotal = regularItems.reduce((sum, item) => sum + item.amount, 0);
   const restoAmount = Math.max(0, expenseAmount - regularTotal);
-  const hasResto = items.some((item) => item.kind === "rest");
+  const restoItem = items.find((item) => item.kind === "rest");
 
-  // Auto-create/remove Resto item
+  // Unified Resto sync: keep exactly one Resto item matching the remainder
+  const skipSync = useRef(false);
   useEffect(() => {
-    if (restoAmount > 0 && !hasResto) {
-      const restoItem: ExpenseItemInput = {
-        id: nextItemId(),
-        description: "Resto",
-        amount: restoAmount,
-        kind: "rest",
-        position: items.length,
-        debtors: [],
-      };
-      onChange([...items, restoItem]);
-    } else if (restoAmount === 0 && hasResto) {
+    // Guard: skip if change was triggered by distribute (which removes resto)
+    if (skipSync.current) {
+      skipSync.current = false;
+      return;
+    }
+
+    if (restoAmount > 0) {
+      if (restoItem) {
+        // Update existing Resto amount if it changed
+        if (restoItem.amount !== restoAmount) {
+          const next = items.map((i) =>
+            i.id === restoItem.id ? { ...i, amount: restoAmount } : i,
+          );
+          onChange(next);
+        }
+      } else {
+        // Create Resto item
+        const newResto: ExpenseItemInput = {
+          id: nextItemId(),
+          description: "Resto",
+          amount: restoAmount,
+          kind: "rest",
+          position: items.length,
+          debtors: [],
+        };
+        onChange([...items, newResto]);
+      }
+    } else if (restoAmount === 0 && restoItem) {
+      // Remove Resto when regular items cover full amount
       onChange(regularItems);
     }
-    // Only react to restoAmount crossing zero, not every regularTotal change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restoAmount > 0, hasResto]);
-
-  // Keep Resto amount in sync with expense amount changes
-  useEffect(() => {
-    if (hasResto && restoAmount > 0) {
-      const restoIndex = items.findIndex((i) => i.kind === "rest");
-      if (restoIndex >= 0 && items[restoIndex]!.amount !== restoAmount) {
-        const next = [...items];
-        next[restoIndex] = { ...next[restoIndex]!, amount: restoAmount };
-        onChange(next);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restoAmount]);
+  }, [items, expenseAmount]);
 
   const handleDistributeResto = () => {
     if (restoAmount <= 0 || regularItems.length === 0) return;
@@ -231,6 +236,7 @@ export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEdito
 
     // Replace items: regular items with distributed amounts, no resto
     const nonRegular = items.filter((i) => i.kind !== "rest" && i.kind !== "regular");
+    skipSync.current = true; // Prevent effect from recreating Resto
     onChange([...dist, ...nonRegular]);
   };
 
