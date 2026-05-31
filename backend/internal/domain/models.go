@@ -215,6 +215,58 @@ type SyncPushRequest struct {
 	Operations []SyncOperation `json:"operations"`
 }
 
+// ShareLink is a share invitation for a group.
+type ShareLink struct {
+	ID        string  `json:"id"`
+	GroupID   string  `json:"group_id"`
+	TokenHash string  `json:"token_hash"`
+	Code      *string `json:"code,omitempty"`
+	CreatedAt string  `json:"created_at"`
+	ExpiresAt *string `json:"expires_at,omitempty"`
+}
+
+// ShareLinkJoinInfo bundles share link data with group metadata for the join page.
+type ShareLinkJoinInfo struct {
+	GroupID       string   `json:"group_id"`
+	GroupName     string   `json:"group_name"`
+	GroupCurrency string   `json:"group_currency"`
+	People        []Person `json:"people"`
+}
+
+// EnableShareResponse is the response from enabling sharing.
+type EnableShareResponse struct {
+	ShareURL string `json:"share_url"`
+	Code     string `json:"code"`
+}
+
+// JoinRequest is the body for POST /join/:token.
+type JoinRequest struct {
+	DisplayName    string  `json:"display_name"`
+	DeviceID       string  `json:"device_id"`
+	ClaimPersonID  *string `json:"claim_person_id,omitempty"`
+}
+
+// CreateShareRequest has no body — sharing is toggled by request existence.
+type CreateShareRequest struct{}
+
+// CreateExpenseItemRequest is the body for creating an expense item.
+type CreateExpenseItemRequest struct {
+	Description string                 `json:"description"`
+	Amount      int64                  `json:"amount"`
+	Kind        string                 `json:"kind"`
+	Position    int64                  `json:"position"`
+	Debtors     []ExpenseItemDebtor    `json:"debtors,omitempty"`
+}
+
+// UpdateExpenseItemRequest is the body for updating an expense item.
+type UpdateExpenseItemRequest struct {
+	Description string              `json:"description"`
+	Amount      int64               `json:"amount"`
+	Kind        string              `json:"kind"`
+	Position    int64               `json:"position"`
+	Debtors     []ExpenseItemDebtor `json:"debtors,omitempty"`
+}
+
 // ErrorResponse is the standard error envelope.
 type ErrorResponse struct {
 	Error string `json:"error"`

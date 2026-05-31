@@ -4,7 +4,7 @@ import { db } from "../db/database";
 import { createExpense, getDeviceId } from "../db/expense-crud";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { usePeople } from "../hooks/usePeople";
-import type { ExpenseInput } from "../domain/schemas";
+import type { ExpenseInput, ExpenseItemInput } from "../domain/schemas";
 
 export default function AddExpense() {
   const { groupId } = useParams<{ groupId: string }>();
@@ -25,7 +25,7 @@ export default function AddExpense() {
     );
   }
 
-  const handleSubmit = async (data: ExpenseInput) => {
+  const handleSubmit = async (data: ExpenseInput & { items?: ExpenseItemInput[] }) => {
     const deviceId = await getDeviceId();
     await createExpense({
       group,
@@ -33,8 +33,10 @@ export default function AddExpense() {
       amount: data.amount,
       date: data.date,
       notes: data.notes,
+      splitMode: data.split_mode,
       payers: data.payers.map((p) => ({ person_id: p.person_id, amount_paid: p.amount_paid })),
-      debtors: data.debtors.map((d) => ({ person_id: d.person_id, amount_owed: d.amount_owed })),
+      debtors: data.debtors.map((d) => ({ person_id: d.person_id, amount_owed: d.amount_owed, source: d.source })),
+      items: data.items,
       deviceId,
     });
     navigate(`/groups/${groupId}`);

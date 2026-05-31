@@ -78,16 +78,16 @@ Chain strategy: size-exception
 
 ## Phase 7: M2 — Sharing
 
-- [ ] 7.1 Implement share backend: generate token/code/hash, POST/DELETE share, GET/POST /join/:token
-- [ ] 7.2 Implement person claiming API: POST claim/unclaim, atomic first-wins
-- [ ] 7.3 Wire share UI: toggle share in GroupDashboard, copy link, Join page at `frontend/src/pages/Join.tsx`
+- [x] 7.1 Implement share backend: generate token/code/hash, POST/DELETE share, GET/POST /join/:token
+- [x] 7.2 Implement person claiming API: POST claim/unclaim, atomic first-wins
+- [x] 7.3 Wire share UI: toggle share in GroupDashboard, copy link, Join page at `frontend/src/pages/Join.tsx`
 
 ## Phase 8: M4 — Itemized Expenses
 
-- [ ] 8.1 Define ExpenseItem + ExpenseItemDebtor types in TS and Go, extend Dexie schema
-- [ ] 8.2 Build ItemEditor: add/remove items, per-item debtor splits, position ordering
-- [ ] 8.3 Implement Resto: compute as expense_total - sum(regular), enforce ≤1, derive debtors from items
-- [ ] 8.4 Update AddExpense/EditExpense with split_mode toggle, conditional ItemEditor, extended validation
+- [x] 8.1 Define ExpenseItem + ExpenseItemDebtor types in TS and Go, extend Dexie schema
+- [x] 8.2 Build ItemEditor: add/remove items, per-item debtor splits, position ordering
+- [x] 8.3 Implement Resto: compute as expense_total - sum(regular), enforce ≤1, derive debtors from items
+- [x] 8.4 Update AddExpense/EditExpense with split_mode toggle, conditional ItemEditor, extended validation
 
 ## Phase 9: M5 — Settlement Improvements
 

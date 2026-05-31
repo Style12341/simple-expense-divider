@@ -1,7 +1,7 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
-import { useMemo, useEffect, useRef } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
 import { computeAndSaveSettlement, createManualPayment, deleteManualPayment } from "../settlement/settlement";
@@ -9,7 +9,17 @@ import { usePeople } from "../hooks/usePeople";
 import { useGroup } from "../hooks/useGroup";
 import { useExpenses } from "../hooks/useExpenses";
 import { deleteGroup } from "../db/group-crud";
+import { enableShare, disableShare } from "../db/share-crud";
 import { Button, buttonVariants } from "../components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
 
 function BalanceSummary({ groupId }: { groupId: string }) {
   const balances = useLiveQuery(() => computeBalances(groupId), [groupId]) ?? {};
@@ -133,19 +143,85 @@ function SettlementSection({ groupId }: { groupId: string }) {
 
 function GroupHeader({ group }: { group: Group }) {
   const navigate = useNavigate();
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareLoading, setShareLoading] = useState(false);
+
   const handleDeleteGroup = async () => {
     if (!confirm(`Delete "${group.name}"? This will hide the group.`)) return;
     await deleteGroup(group.id);
     navigate("/");
   };
+
+  const handleToggleShare = async () => {
+    setShareLoading(true);
+    try {
+      if (group.share_enabled) {
+        await disableShare(group.id);
+      } else {
+        const result = await enableShare(group.id);
+        setShareUrl(result.share_url);
+        setShareDialogOpen(true);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Share operation failed");
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const copyShareLink = () => {
+    navigator.clipboard.writeText(shareUrl).catch(() => {});
+  };
+
   return (
-    <div className="flex items-start justify-between mb-4">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">{group.name}</h1>
-        <p className="text-sm text-slate-500">Currency: {group.default_currency}</p>
+    <>
+      <div className="flex items-start justify-between mb-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">{group.name}</h1>
+          <p className="text-sm text-slate-500">Currency: {group.default_currency}</p>
+          {group.share_enabled && group.share_code && (
+            <p className="text-xs text-green-600">Shared • Code: {group.share_code}</p>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant={group.share_enabled ? "destructive" : "secondary"}
+            size="sm"
+            onClick={handleToggleShare}
+            disabled={shareLoading}
+          >
+            {group.share_enabled ? "Disable Share" : "Share"}
+          </Button>
+          <Button variant="destructive" size="sm" onClick={handleDeleteGroup}>Delete Group</Button>
+        </div>
       </div>
-      <Button variant="destructive" size="sm" onClick={handleDeleteGroup}>Delete Group</Button>
-    </div>
+
+      <Dialog open={shareDialogOpen} onOpenChange={setShareDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Share Group</DialogTitle>
+            <DialogDescription>
+              Share this link with others to invite them to the group.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2">
+            <Input
+              type="text"
+              readOnly
+              value={shareUrl}
+              className="flex-1 text-sm"
+            />
+            <Button variant="secondary" size="sm" onClick={copyShareLink}>
+              Copy
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setShareDialogOpen(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

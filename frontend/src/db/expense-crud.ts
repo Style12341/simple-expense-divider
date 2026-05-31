@@ -4,10 +4,14 @@ import type {
   Expense,
   ExpensePayer,
   ExpenseDebtor,
+  ExpenseItem,
+  ExpenseItemDebtor,
   SyncOperation,
   Group,
+  SplitMode,
 } from "../domain/types";
 import { validateExpense } from "../domain/validation";
+import type { ExpenseItemInput } from "../domain/schemas";
 
 interface CreateExpenseParams {
   group: Group;
@@ -15,15 +19,18 @@ interface CreateExpenseParams {
   amount: number;
   date: string;
   notes?: string;
+  splitMode?: SplitMode;
   payers: { person_id: string; amount_paid: number }[];
-  debtors: { person_id: string; amount_owed: number }[];
+  debtors: { person_id: string; amount_owed: number; source?: string }[];
+  items?: ExpenseItemInput[];
   deviceId: string;
 }
 
-/** Create expense in a Dexie transaction: expense + payers + debtors + sync operation */
+/** Create expense in a Dexie transaction: expense + payers + debtors + items + sync operation */
 export async function createExpense(params: CreateExpenseParams): Promise<Expense> {
   const now = nowISO();
   const expenseId = generateId();
+  const splitMode = params.splitMode ?? "expense_level";
 
   const payers: ExpensePayer[] = params.payers.map((p) => ({
     expense_id: expenseId,
@@ -35,7 +42,7 @@ export async function createExpense(params: CreateExpenseParams): Promise<Expens
     expense_id: expenseId,
     person_id: d.person_id,
     amount_owed: d.amount_owed,
-    source: "direct" as const,
+    source: (d.source as "direct" | "derived_from_items") ?? "direct",
   }));
 
   const validation = validateExpense(
@@ -54,7 +61,7 @@ export async function createExpense(params: CreateExpenseParams): Promise<Expens
     amount: params.amount,
     currency: params.group.default_currency,
     date: params.date,
-    split_mode: "expense_level",
+    split_mode: splitMode,
     notes: params.notes,
     base_version: 1,
     created_at: now,
@@ -62,22 +69,60 @@ export async function createExpense(params: CreateExpenseParams): Promise<Expens
     sync_status: "pending",
   };
 
+  // Build items if itemized
+  const expenseItems: ExpenseItem[] = [];
+  const itemDebtors: ExpenseItemDebtor[] = [];
+  if (params.items && params.items.length > 0) {
+    for (const item of params.items) {
+      const itemId = item.id ?? generateId();
+      expenseItems.push({
+        id: itemId,
+        expense_id: expenseId,
+        description: item.description,
+        amount: item.amount,
+        kind: item.kind,
+        position: item.position,
+        created_at: now,
+        updated_at: now,
+        sync_status: "pending",
+      });
+      for (const d of item.debtors) {
+        itemDebtors.push({
+          expense_item_id: itemId,
+          person_id: d.person_id,
+          amount_owed: d.amount_owed,
+          weight: d.weight,
+          percentage: d.percentage,
+        });
+      }
+    }
+  }
+
   const syncOp: SyncOperation = {
     id: generateId(),
     group_id: params.group.id,
     entity_type: "expense",
     entity_id: expenseId,
     action: "create_expense",
-    payload: JSON.stringify({ expense, payers, debtors }),
+    payload: JSON.stringify({ expense, payers, debtors, items: expenseItems, item_debtors: itemDebtors }),
     client_created_at: now,
     device_id: params.deviceId,
     base_version: 1,
   };
 
-  await db.transaction("rw", [db.expenses, db.expense_payers, db.expense_debtors, db.sync_operations], async () => {
+  const tables: any[] = [db.expenses, db.expense_payers, db.expense_debtors, db.sync_operations];
+  if (expenseItems.length > 0) {
+    tables.push(db.expense_items, db.expense_item_debtors);
+  }
+
+  await db.transaction("rw", tables, async () => {
     await db.expenses.put(expense);
     await db.expense_payers.bulkPut(payers);
     await db.expense_debtors.bulkPut(debtors);
+    if (expenseItems.length > 0) {
+      await db.expense_items.bulkPut(expenseItems);
+      await db.expense_item_debtors.bulkPut(itemDebtors);
+    }
     await db.sync_operations.put(syncOp);
   });
 

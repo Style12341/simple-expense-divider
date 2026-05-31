@@ -21,6 +21,7 @@ type Repository interface {
 	UpdatePerson(ctx context.Context, id, name string, email *string, updatedAt string) (Person, error)
 	SoftDeletePerson(ctx context.Context, id string, deletedAt, updatedAt string) error
 	ClaimPerson(ctx context.Context, id string, claimedByMemberID *string, updatedAt string) (Person, error)
+	UnclaimPerson(ctx context.Context, id string, updatedAt string) (Person, error)
 
 	GetExpense(ctx context.Context, id string) (Expense, error)
 	ListExpensesByGroup(ctx context.Context, groupID string) ([]Expense, error)
@@ -35,6 +36,20 @@ type Repository interface {
 	ListManualPayments(ctx context.Context, groupID string) ([]ManualPayment, error)
 
 	PullOperations(ctx context.Context, groupID string, after int64) ([]SyncOperation, error)
+
+	// Sharing
+	EnableShare(ctx context.Context, groupID string, shareCode, shareTokenHash *string, updatedAt string) (Group, error)
+	DisableShare(ctx context.Context, groupID string, updatedAt string) (Group, error)
+	CreateShareLink(ctx context.Context, groupID, tokenHash string, code *string, createdAt string) (ShareLink, error)
+	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (*ShareLinkJoinInfo, error)
+	DeleteShareLinks(ctx context.Context, groupID string) error
+	CreateGroupMember(ctx context.Context, id, groupID, displayName string, linkedPersonID *string, deviceID, createdAt, lastSeenAt string) (GroupMember, error)
+
+	// Items
+	CreateExpenseItem(ctx context.Context, id, expenseID, description string, amount int64, kind string, position int64, createdAt, updatedAt string) (ExpenseItem, error)
+	ListExpenseItems(ctx context.Context, expenseID string) ([]ExpenseItem, error)
+	SoftDeleteExpenseItem(ctx context.Context, id string, deletedAt, updatedAt string) error
+	DeleteExpenseItemsByExpenseID(ctx context.Context, expenseID string) error
 }
 
 type Tx interface {

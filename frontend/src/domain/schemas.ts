@@ -47,6 +47,26 @@ export const expenseDebtorSchema = z.object({
   source: z.enum(["direct", "derived_from_items"]),
 });
 
+export const expenseItemDebtorSchema = z.object({
+  expense_item_id: z.string().optional(),
+  person_id: z.string().uuid(),
+  amount_owed: moneyAmount,
+  weight: z.number().optional(),
+  percentage: z.number().optional(),
+});
+
+export const expenseItemSchema = z.object({
+  id: z.string().optional(),
+  description: z.string().min(1, "Item description is required"),
+  amount: moneyAmount.refine((v) => v > 0, "Item amount must be positive"),
+  kind: z.enum(["regular", "rest"]),
+  position: z.number().int().min(0),
+  debtors: z.array(expenseItemDebtorSchema).min(1, "Each item needs at least one debtor"),
+});
+
+export type ExpenseItemDebtorInput = z.infer<typeof expenseItemDebtorSchema>;
+export type ExpenseItemInput = z.infer<typeof expenseItemSchema>;
+
 export const expenseSchema = z
   .object({
     description: z.string().min(1, "Description is required"),

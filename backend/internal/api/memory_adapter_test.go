@@ -437,6 +437,101 @@ func (t *memoryTx) GetExpenseVersionTx(ctx context.Context, id string) (*int64, 
 	return &v, nil
 }
 
+// --- MemoryRepo stubs for new Repository methods ---
+
+func (m *memoryRepo) UnclaimPerson(ctx context.Context, id string, updatedAt string) (domain.Person, error) {
+	p, ok := m.people[id]
+	if !ok {
+		return domain.Person{}, sql.ErrNoRows
+	}
+	p.ClaimStatus = "unclaimed"
+	p.ClaimedByMemberID = nil
+	p.UpdatedAt = updatedAt
+	m.people[id] = p
+	return p, nil
+}
+
+func (m *memoryRepo) EnableShare(ctx context.Context, groupID string, shareCode, shareTokenHash *string, updatedAt string) (domain.Group, error) {
+	g, ok := m.groups[groupID]
+	if !ok {
+		return domain.Group{}, sql.ErrNoRows
+	}
+	g.ShareEnabled = true
+	g.ShareCode = shareCode
+	g.ShareTokenHash = shareTokenHash
+	g.UpdatedAt = updatedAt
+	m.groups[groupID] = g
+	return g, nil
+}
+
+func (m *memoryRepo) DisableShare(ctx context.Context, groupID string, updatedAt string) (domain.Group, error) {
+	g, ok := m.groups[groupID]
+	if !ok {
+		return domain.Group{}, sql.ErrNoRows
+	}
+	g.ShareEnabled = false
+	g.ShareCode = nil
+	g.ShareTokenHash = nil
+	g.UpdatedAt = updatedAt
+	m.groups[groupID] = g
+	return g, nil
+}
+
+func (m *memoryRepo) CreateShareLink(ctx context.Context, groupID, tokenHash string, code *string, createdAt string) (domain.ShareLink, error) {
+	return domain.ShareLink{
+		ID:        groupID,
+		GroupID:   groupID,
+		TokenHash: tokenHash,
+		Code:      code,
+		CreatedAt: createdAt,
+	}, nil
+}
+
+func (m *memoryRepo) GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (*domain.ShareLinkJoinInfo, error) {
+	return nil, sql.ErrNoRows
+}
+
+func (m *memoryRepo) DeleteShareLinks(ctx context.Context, groupID string) error {
+	return nil
+}
+
+func (m *memoryRepo) CreateGroupMember(ctx context.Context, id, groupID, displayName string, linkedPersonID *string, deviceID, createdAt, lastSeenAt string) (domain.GroupMember, error) {
+	return domain.GroupMember{
+		ID:             id,
+		GroupID:        groupID,
+		DisplayName:    displayName,
+		LinkedPersonID: linkedPersonID,
+		DeviceID:       deviceID,
+		CreatedAt:      createdAt,
+		LastSeenAt:     lastSeenAt,
+	}, nil
+}
+
+func (m *memoryRepo) CreateExpenseItem(ctx context.Context, id, expenseID, description string, amount int64, kind string, position int64, createdAt, updatedAt string) (domain.ExpenseItem, error) {
+	return domain.ExpenseItem{
+		ID:          id,
+		ExpenseID:   expenseID,
+		Description: description,
+		Amount:      amount,
+		Kind:        kind,
+		Position:    position,
+		CreatedAt:   createdAt,
+		UpdatedAt:   updatedAt,
+	}, nil
+}
+
+func (m *memoryRepo) ListExpenseItems(ctx context.Context, expenseID string) ([]domain.ExpenseItem, error) {
+	return nil, nil
+}
+
+func (m *memoryRepo) SoftDeleteExpenseItem(ctx context.Context, id string, deletedAt, updatedAt string) error {
+	return nil
+}
+
+func (m *memoryRepo) DeleteExpenseItemsByExpenseID(ctx context.Context, expenseID string) error {
+	return nil
+}
+
 // Ensure memoryRepo implements domain.Repository
 var _ domain.Repository = (*memoryRepo)(nil)
 

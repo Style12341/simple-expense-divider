@@ -4,7 +4,7 @@ import { db } from "../db/database";
 import { updateExpense, deleteExpense, getDeviceId } from "../db/expense-crud";
 import { ExpenseForm } from "../components/ExpenseForm";
 import { usePeople } from "../hooks/usePeople";
-import type { ExpenseInput } from "../domain/schemas";
+import type { ExpenseInput, ExpenseItemInput } from "../domain/schemas";
 
 export default function EditExpense() {
   const { groupId, expenseId } = useParams<{ groupId: string; expenseId: string }>();
@@ -19,7 +19,7 @@ export default function EditExpense() {
 
   if (!group || !expense || !groupId || !expenseId) return <p className="text-slate-500">Loading...</p>;
 
-  const handleSubmit = async (data: ExpenseInput) => {
+  const handleSubmit = async (data: ExpenseInput & { items?: ExpenseItemInput[] }) => {
     const deviceId = await getDeviceId();
     await updateExpense({
       expenseId,
@@ -29,8 +29,10 @@ export default function EditExpense() {
       amount: data.amount,
       date: data.date,
       notes: data.notes,
+      splitMode: data.split_mode,
       payers: data.payers.map((p) => ({ person_id: p.person_id, amount_paid: p.amount_paid })),
-      debtors: data.debtors.map((d) => ({ person_id: d.person_id, amount_owed: d.amount_owed })),
+      debtors: data.debtors.map((d) => ({ person_id: d.person_id, amount_owed: d.amount_owed, source: d.source })),
+      items: data.items,
       deviceId,
     });
     navigate(`/groups/${groupId}`);
@@ -57,6 +59,7 @@ export default function EditExpense() {
           currency: group.default_currency,
           payers: currentPayers ?? [],
           debtors: currentDebtors ?? [],
+          split_mode: expense.split_mode,
         }}
         people={people}
         currency={group.default_currency}

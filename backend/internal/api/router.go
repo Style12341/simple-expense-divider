@@ -42,12 +42,23 @@ func NewRouterWithRepo(repo domain.Repository) http.Handler {
 		r.Delete("/groups/{id}/people/{pid}", srv.DeletePerson)
 
 		r.Post("/groups/{id}/people/{pid}/claim", srv.ClaimPerson)
+		r.Post("/groups/{id}/people/{pid}/unclaim", srv.UnclaimPerson)
+
+		r.Post("/groups/{id}/share", srv.EnableShare)
+		r.Delete("/groups/{id}/share", srv.DisableShare)
+
+		r.Get("/join/{token}", srv.JoinInfo)
+		r.Post("/join/{token}", srv.JoinGroup)
 
 		r.Post("/groups/{id}/expenses", srv.CreateExpense)
 		r.Get("/groups/{id}/expenses", srv.ListExpenses)
 		r.Get("/groups/{id}/expenses/{eid}", srv.GetExpense)
 		r.Put("/groups/{id}/expenses/{eid}", srv.UpdateExpense)
 		r.Delete("/groups/{id}/expenses/{eid}", srv.DeleteExpense)
+
+		r.Post("/groups/{id}/expenses/{eid}/items", srv.CreateItem)
+		r.Get("/groups/{id}/expenses/{eid}/items", srv.ListItems)
+		r.Delete("/groups/{id}/expenses/{eid}/items/{iid}", srv.DeleteItem)
 
 		r.Get("/groups/{id}/balances", srv.GetBalances)
 		r.Get("/groups/{id}/settlement", srv.GetSettlement)

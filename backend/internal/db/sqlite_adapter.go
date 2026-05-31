@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/bmlp/simple-expense-divider/internal/domain"
 	generated "github.com/bmlp/simple-expense-divider/internal/db/generated"
 )
@@ -513,6 +515,225 @@ func mapDBSyncOp(row generated.SyncOperation) domain.SyncOperation {
 		ServerSequence:   row.ServerSequence,
 		ServerReceivedAt: row.ServerReceivedAt,
 	}
+}
+
+// --- Sharing ---
+
+func (a *SQLiteAdapter) EnableShare(ctx context.Context, groupID string, shareCode, shareTokenHash *string, updatedAt string) (domain.Group, error) {
+	var sc, sth interface{}
+	if shareCode != nil {
+		sc = *shareCode
+	}
+	if shareTokenHash != nil {
+		sth = *shareTokenHash
+	}
+	_, err := a.db.ExecContext(ctx, `UPDATE groups SET share_enabled = 1, share_code = ?, share_token_hash = ?, updated_at = ? WHERE id = ?`, sc, sth, updatedAt, groupID)
+	if err != nil {
+		return domain.Group{}, err
+	}
+	return a.GetGroup(ctx, groupID)
+}
+
+func (a *SQLiteAdapter) DisableShare(ctx context.Context, groupID string, updatedAt string) (domain.Group, error) {
+	_, err := a.db.ExecContext(ctx, `DELETE FROM share_links WHERE group_id = ?`, groupID)
+	if err != nil {
+		return domain.Group{}, err
+	}
+	_, err = a.db.ExecContext(ctx, `UPDATE groups SET share_enabled = 0, share_code = NULL, share_token_hash = NULL, updated_at = ? WHERE id = ?`, updatedAt, groupID)
+	if err != nil {
+		return domain.Group{}, err
+	}
+	return a.GetGroup(ctx, groupID)
+}
+
+func (a *SQLiteAdapter) CreateShareLink(ctx context.Context, groupID, tokenHash string, code *string, createdAt string) (domain.ShareLink, error) {
+	row, err := a.q.CreateShareLink(ctx, generated.CreateShareLinkParams{
+		ID:        uuid.New().String(),
+		GroupID:   groupID,
+		TokenHash: tokenHash,
+		Code:      code,
+		CreatedAt: createdAt,
+	})
+	if err != nil {
+		return domain.ShareLink{}, err
+	}
+	return domain.ShareLink{
+		ID:        row.ID,
+		GroupID:   row.GroupID,
+		TokenHash: row.TokenHash,
+		Code:      row.Code,
+		CreatedAt: row.CreatedAt,
+		ExpiresAt: row.ExpiresAt,
+	}, nil
+}
+
+func (a *SQLiteAdapter) GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (*domain.ShareLinkJoinInfo, error) {
+	row, err := a.q.GetShareLinkByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return nil, err
+	}
+	people, err := a.ListPeople(ctx, row.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	// Filter to unclaimed only
+	var unclaimed []domain.Person
+	for _, p := range people {
+		if p.ClaimStatus == "unclaimed" || p.ClaimStatus == "" {
+			unclaimed = append(unclaimed, p)
+		}
+	}
+	return &domain.ShareLinkJoinInfo{
+		GroupID:       row.GroupID,
+		GroupName:     row.GroupName,
+		GroupCurrency: row.GroupCurrency,
+		People:        unclaimed,
+	}, nil
+}
+
+func (a *SQLiteAdapter) DeleteShareLinks(ctx context.Context, groupID string) error {
+	return a.q.DisableShareLinks(ctx, groupID)
+}
+
+func (a *SQLiteAdapter) CreateGroupMember(ctx context.Context, id, groupID, displayName string, linkedPersonID *string, deviceID, createdAt, lastSeenAt string) (domain.GroupMember, error) {
+	_, err := a.db.ExecContext(ctx,
+		`INSERT INTO group_members (id, group_id, display_name, linked_person_id, device_id, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		id, groupID, displayName, linkedPersonID, deviceID, createdAt, lastSeenAt)
+	if err != nil {
+		return domain.GroupMember{}, err
+	}
+	return domain.GroupMember{
+		ID:             id,
+		GroupID:        groupID,
+		DisplayName:    displayName,
+		LinkedPersonID: linkedPersonID,
+		DeviceID:       deviceID,
+		CreatedAt:      createdAt,
+		LastSeenAt:     lastSeenAt,
+	}, nil
+}
+
+func (a *SQLiteAdapter) UnclaimPerson(ctx context.Context, id string, updatedAt string) (domain.Person, error) {
+	_, err := a.db.ExecContext(ctx, `UPDATE people SET claim_status = 'unclaimed', claimed_by_member_id = NULL, updated_at = ? WHERE id = ?`, updatedAt, id)
+	if err != nil {
+		return domain.Person{}, err
+	}
+	return a.GetPerson(ctx, id)
+}
+
+// --- Items ---
+
+func (a *SQLiteAdapter) CreateExpenseItem(ctx context.Context, id, expenseID, description string, amount int64, kind string, position int64, createdAt, updatedAt string) (domain.ExpenseItem, error) {
+	row, err := a.q.CreateExpenseItem(ctx, generated.CreateExpenseItemParams{
+		ID:          id,
+		ExpenseID:   expenseID,
+		Description: description,
+		Amount:      amount,
+		Kind:        kind,
+		Position:    position,
+		CreatedAt:   createdAt,
+		UpdatedAt:   updatedAt,
+	})
+	if err != nil {
+		return domain.ExpenseItem{}, err
+	}
+	return domain.ExpenseItem{
+		ID:          row.ID,
+		ExpenseID:   row.ExpenseID,
+		Description: row.Description,
+		Amount:      row.Amount,
+		Kind:        row.Kind,
+		Position:    row.Position,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
+		DeletedAt:   row.DeletedAt,
+	}, nil
+}
+
+func (a *SQLiteAdapter) ListExpenseItems(ctx context.Context, expenseID string) ([]domain.ExpenseItem, error) {
+	rows, err := a.q.ListExpenseItems(ctx, expenseID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.ExpenseItem, len(rows))
+	for i, row := range rows {
+		items[i] = domain.ExpenseItem{
+			ID:          row.ID,
+			ExpenseID:   row.ExpenseID,
+			Description: row.Description,
+			Amount:      row.Amount,
+			Kind:        row.Kind,
+			Position:    row.Position,
+			CreatedAt:   row.CreatedAt,
+			UpdatedAt:   row.UpdatedAt,
+			DeletedAt:   row.DeletedAt,
+		}
+	}
+	return items, nil
+}
+
+func (a *SQLiteAdapter) SoftDeleteExpenseItem(ctx context.Context, id string, deletedAt, updatedAt string) error {
+	return a.q.SoftDeleteExpenseItem(ctx, generated.SoftDeleteExpenseItemParams{
+		DeletedAt: &deletedAt,
+		UpdatedAt: updatedAt,
+		ID:        id,
+	})
+}
+
+func (a *SQLiteAdapter) DeleteExpenseItemsByExpenseID(ctx context.Context, expenseID string) error {
+	return a.q.DeleteExpenseItems(ctx, expenseID)
+}
+
+// Item debtor direct methods (not in Repository interface — used internally by handlers)
+
+func (a *SQLiteAdapter) CreateItemDebtorDirect(ctx context.Context, itemID, personID string, amountOwed int64, weight, percentage *float64) error {
+	return a.q.CreateItemDebtor(ctx, generated.CreateItemDebtorParams{
+		ExpenseItemID: itemID,
+		PersonID:      personID,
+		AmountOwed:    amountOwed,
+		Weight:        weight,
+		Percentage:    percentage,
+	})
+}
+
+func (a *SQLiteAdapter) ListItemDebtorsDirect(ctx context.Context, itemID string) ([]domain.ExpenseItemDebtor, error) {
+	rows, err := a.q.ListItemDebtors(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	debtors := make([]domain.ExpenseItemDebtor, len(rows))
+	for i, row := range rows {
+		debtors[i] = domain.ExpenseItemDebtor{
+			ExpenseItemID: row.ExpenseItemID,
+			PersonID:      row.PersonID,
+			AmountOwed:    row.AmountOwed,
+			Weight:        row.Weight,
+			Percentage:    row.Percentage,
+		}
+	}
+	return debtors, nil
+}
+
+func (a *SQLiteAdapter) DeleteItemDebtorsDirect(ctx context.Context, itemID string) error {
+	return a.q.DeleteItemDebtors(ctx, itemID)
+}
+
+func (a *SQLiteAdapter) ListAllItemDebtorsForExpenseDirect(ctx context.Context, expenseID string) ([]domain.ExpenseItemDebtor, error) {
+	rows, err := a.q.ListAllItemDebtorsForExpense(ctx, expenseID)
+	if err != nil {
+		return nil, err
+	}
+	debtors := make([]domain.ExpenseItemDebtor, len(rows))
+	for i, row := range rows {
+		debtors[i] = domain.ExpenseItemDebtor{
+			ExpenseItemID: row.ExpenseItemID,
+			PersonID:      row.PersonID,
+			AmountOwed:    row.AmountOwed,
+			Weight:        row.Weight,
+			Percentage:    row.Percentage,
+		}
+	}
+	return debtors, nil
 }
 
 func derefString(s *string) string {
