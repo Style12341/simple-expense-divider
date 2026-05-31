@@ -5,7 +5,7 @@ import { ItemEditor } from "./ItemEditor";
 import { expenseSchema } from "../domain/schemas";
 import type { ExpenseInput } from "../domain/schemas";
 import type { ExpenseItemInput } from "../domain/schemas";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import type { ExpensePayer, ExpenseDebtor, Person, SplitMode } from "../domain/types";
 import { toMinorUnits } from "../lib/money";
 import { Button } from "./ui/button";
@@ -52,6 +52,20 @@ export function ExpenseForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Sync state when initialValues resolves with real data (async edit mode)
+  const synced = useRef(false);
+  useEffect(() => {
+    if (synced.current) return;
+    const hasData = initialValues?.items?.length || initialValues?.payers?.length;
+    if (hasData && initialValues) {
+      synced.current = true;
+      setPayers(initialValues.payers ?? []);
+      setDebtors(initialValues.debtors ?? []);
+      setSplitMode(initialValues.split_mode ?? "expense_level");
+      setItems(initialValues.items ?? []);
+    }
+  }, [initialValues?.items, initialValues?.payers, initialValues?.debtors, initialValues?.split_mode]);
 
   // Compute derived expense debtors from items when in itemized mode
   const derivedDebtors = useMemo(() => {
