@@ -13,14 +13,12 @@ import (
 )
 
 func TestSyncPushPull(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	groupID := seedTestGroup(t, db)
-	seedTestPerson(t, db, groupID, "alice", "Alice")
+	groupID := seedTestGroup(t, repo)
+	seedTestPerson(t, repo, groupID, "alice", "Alice")
 
-	// Push operations
 	pushBody := fmt.Sprintf(`{
 		"operations": [
 			{
@@ -57,7 +55,6 @@ func TestSyncPushPull(t *testing.T) {
 		t.Fatalf("expected server_sequence=1, got %v", accepted[0].ServerSequence)
 	}
 
-	// Pull from seq=0
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups/"+groupID+"/sync/pull?after=0", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -72,7 +69,6 @@ func TestSyncPushPull(t *testing.T) {
 		t.Fatalf("pull from 0: expected 1 op, got %d", len(pulled))
 	}
 
-	// Pull from after last known
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups/"+groupID+"/sync/pull?after=1", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -84,14 +80,12 @@ func TestSyncPushPull(t *testing.T) {
 }
 
 func TestSyncInvalidExpenseRejected(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	groupID := seedTestGroup(t, db)
-	seedTestPerson(t, db, groupID, "alice", "Alice")
+	groupID := seedTestGroup(t, repo)
+	seedTestPerson(t, repo, groupID, "alice", "Alice")
 
-	// Push invalid expense (payer total doesn't match)
 	pushBody := fmt.Sprintf(`{
 		"operations": [
 			{
@@ -122,14 +116,12 @@ func TestSyncInvalidExpenseRejected(t *testing.T) {
 }
 
 func TestSyncPushMultipleSequences(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	groupID := seedTestGroup(t, db)
-	seedTestPerson(t, db, groupID, "alice", "Alice")
+	groupID := seedTestGroup(t, repo)
+	seedTestPerson(t, repo, groupID, "alice", "Alice")
 
-	// Push 3 operations
 	payload := `{"expense":{"id":"%s","group_id":"%s","description":"X","amount":1000,"currency":"USD","date":"2025-01-01","split_mode":"expense_level","base_version":1,"created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z"},"payers":[{"expense_id":"%s","person_id":"alice","amount_paid":1000}],"debtors":[{"expense_id":"%s","person_id":"alice","amount_owed":1000,"source":"direct"}]}`
 
 	ops := make([]map[string]interface{}, 3)
@@ -165,7 +157,6 @@ func TestSyncPushMultipleSequences(t *testing.T) {
 		t.Fatalf("expected 3 accepted, got %d", len(accepted))
 	}
 
-	// Verify sequences are 1, 2, 3
 	for i, op := range accepted {
 		expectedSeq := int64(i + 1)
 		if op.ServerSequence == nil || *op.ServerSequence != expectedSeq {

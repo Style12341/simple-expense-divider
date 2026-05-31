@@ -1,32 +1,20 @@
-import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "../db/database";
+import type { Person } from "../domain/types";
 
 interface PersonSelectProps {
-  groupId: string;
+  people: Person[];
   selectedIds: Set<string>;
   onChange: (selected: Set<string>) => void;
   label?: string;
   multiple?: boolean;
 }
 
-/** Reusable person multi-select for group people */
 export function PersonSelect({
-  groupId,
+  people,
   selectedIds,
   onChange,
   label = "People",
   multiple = true,
 }: PersonSelectProps) {
-  const people =
-    useLiveQuery(
-      () =>
-        db.people
-          .where({ group_id: groupId })
-          .filter((p) => !p.deleted_at)
-          .toArray(),
-      [groupId],
-    ) ?? [];
-
   const toggle = (personId: string) => {
     const next = new Set(selectedIds);
     if (next.has(personId)) {

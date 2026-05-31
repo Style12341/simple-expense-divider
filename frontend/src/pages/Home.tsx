@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link } from "react-router-dom";
 import { db } from "../db/database";
-import { generateId, nowISO } from "../app/device";
+import { createGroupWithSync } from "../db/group-crud";
+import { getDeviceId } from "../db/expense-crud";
 import { validateGroup } from "../domain/validation";
-import type { Group } from "../domain/types";
 
 function GroupList() {
   const groups = useLiveQuery(() => db.groups.filter((g) => !g.deleted_at).toArray());
@@ -38,17 +38,12 @@ function GroupCreateForm() {
     if (validationError) { setError(validationError); return; }
     setSaving(true);
     try {
-      const now = nowISO();
-      const group: Group = {
-        id: generateId(),
+      const deviceId = await getDeviceId();
+      await createGroupWithSync({
         name: name.trim(),
-        default_currency: currency,
-        share_enabled: false,
-        created_at: now,
-        updated_at: now,
-        sync_status: "pending",
-      };
-      await db.groups.put(group);
+        defaultCurrency: currency,
+        deviceId,
+      });
       setName("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create group");
@@ -84,7 +79,6 @@ function GroupCreateForm() {
 }
 
 export default function Home() {
-  // Initialize device identity on app launch
   useEffect(() => {
     import("../app/device").then((m) => m.getOrCreateDeviceIdentity());
   }, []);

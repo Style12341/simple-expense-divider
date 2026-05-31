@@ -3,7 +3,6 @@ import type { ExpensePayer, Person } from "../domain/types";
 import { useMemo, useState } from "react";
 
 interface PayerEditorProps {
-  groupId: string;
   payers: ExpensePayer[];
   people: Person[];
   expenseAmount: number;
@@ -11,7 +10,6 @@ interface PayerEditorProps {
 }
 
 export function PayerEditor({
-  groupId,
   payers,
   expenseAmount,
   people,
@@ -56,7 +54,7 @@ export function PayerEditor({
   return (
     <div className="space-y-3">
       <PersonSelect
-        groupId={groupId}
+        people={people}
         selectedIds={selectedIds}
         onChange={handleToggle}
         label="Who paid?"

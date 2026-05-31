@@ -12,10 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bmlp/simple-expense-divider/internal/domain"
-	db "github.com/bmlp/simple-expense-divider/internal/db/generated"
 )
 
-// SyncPush handles POST /api/v1/groups/{id}/sync/push.
 func (s *Server) SyncPush(w http.ResponseWriter, r *http.Request) {
 	groupID := chi.URLParam(r, "id")
 
@@ -35,17 +33,17 @@ func (s *Server) SyncPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx, err := s.DB.Begin()
+	tx, err := s.Repo.BeginTx(context.Background())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to start transaction")
 		return
 	}
 	defer tx.Rollback()
 
-	q := s.Queries.WithTx(tx)
-
-	// Get current max sequence atomically within the transaction
-	maxSeq := getMaxSequence(q, groupID)
+	maxSeq, err := tx.GetMaxSequence(context.Background(), groupID)
+	if err != nil {
+		maxSeq = 0
+	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	var accepted []domain.SyncOperation
@@ -53,22 +51,20 @@ func (s *Server) SyncPush(w http.ResponseWriter, r *http.Request) {
 	for i, op := range req.Operations {
 		seq := maxSeq + int64(i) + 1
 
-		// Validate expense aggregate if this is an expense operation
 		if op.EntityType == "expense" && (op.Action == "create_expense" || op.Action == "update_expense") {
 			var agg domain.ExpenseAggregate
 			if err := json.Unmarshal([]byte(op.Payload), &agg); err != nil {
 				writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid expense payload in operation %d", i))
 				return
 			}
-			if err := validateExpenseAggregate(agg.Expense.Amount, agg.Payers, agg.Debtors); err != nil {
+			if err := agg.Validate(); err != nil {
 				writeError(w, http.StatusBadRequest, fmt.Sprintf("invalid expense in operation %d: %s", i, err.Error()))
 				return
 			}
 		}
 
-		// Check base_version conflict for expense updates
 		if op.Action == "update_expense" && op.BaseVersion != nil {
-			currentVersion, err := q.GetExpenseVersion(context.Background(), op.EntityID)
+			currentVersion, err := tx.GetExpenseVersionTx(context.Background(), op.EntityID)
 			if err == nil && currentVersion != nil && *currentVersion != *op.BaseVersion {
 				writeError(w, http.StatusConflict,
 					fmt.Sprintf("conflict on %s: base_version mismatch (current=%d, sent=%d)", op.EntityID, *currentVersion, *op.BaseVersion))
@@ -76,39 +72,16 @@ func (s *Server) SyncPush(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		acceptedOp, err := q.PushOperation(context.Background(), db.PushOperationParams{
-			ID:               op.ID,
-			GroupID:          groupID,
-			EntityType:       op.EntityType,
-			EntityID:         op.EntityID,
-			Action:           op.Action,
-			Payload:          op.Payload,
-			ClientCreatedAt:  op.ClientCreatedAt,
-			DeviceID:         op.DeviceID,
-			MemberID:         op.MemberID,
-			BaseVersion:      op.BaseVersion,
-			ServerSequence:   &seq,
-			ServerReceivedAt: &now,
-		})
+		acceptedOp, err := tx.PushOperation(context.Background(),
+			op.ID, groupID, op.EntityType, op.EntityID, op.Action, op.Payload, op.ClientCreatedAt,
+			op.DeviceID, op.MemberID, op.BaseVersion, &seq, &now,
+		)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, fmt.Sprintf("failed to insert operation %d", i))
 			return
 		}
 
-		accepted = append(accepted, domain.SyncOperation{
-			ID:               acceptedOp.ID,
-			GroupID:          acceptedOp.GroupID,
-			EntityType:       acceptedOp.EntityType,
-			EntityID:         acceptedOp.EntityID,
-			Action:           acceptedOp.Action,
-			Payload:          acceptedOp.Payload,
-			ClientCreatedAt:  acceptedOp.ClientCreatedAt,
-			DeviceID:         acceptedOp.DeviceID,
-			MemberID:         acceptedOp.MemberID,
-			BaseVersion:      acceptedOp.BaseVersion,
-			ServerSequence:   acceptedOp.ServerSequence,
-			ServerReceivedAt: acceptedOp.ServerReceivedAt,
-		})
+		accepted = append(accepted, acceptedOp)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -119,7 +92,6 @@ func (s *Server) SyncPush(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, accepted)
 }
 
-// SyncPull handles GET /api/v1/groups/{id}/sync/pull?after={seq}.
 func (s *Server) SyncPull(w http.ResponseWriter, r *http.Request) {
 	groupID := chi.URLParam(r, "id")
 
@@ -134,37 +106,15 @@ func (s *Server) SyncPull(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rows, err := s.Queries.PullOperations(context.Background(), db.PullOperationsParams{
-		GroupID:        groupID,
-		ServerSequence: &after,
-	})
+	operations, err := s.Repo.PullOperations(context.Background(), groupID, after)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to pull operations")
 		return
 	}
 
-	operations := make([]domain.SyncOperation, len(rows))
-	for i, row := range rows {
-		operations[i] = domain.SyncOperation{
-			ID:               row.ID,
-			GroupID:          row.GroupID,
-			EntityType:       row.EntityType,
-			EntityID:         row.EntityID,
-			Action:           row.Action,
-			Payload:          row.Payload,
-			ClientCreatedAt:  row.ClientCreatedAt,
-			DeviceID:         row.DeviceID,
-			MemberID:         row.MemberID,
-			BaseVersion:      row.BaseVersion,
-			ServerSequence:   row.ServerSequence,
-			ServerReceivedAt: row.ServerReceivedAt,
-		}
-	}
-
 	writeJSON(w, http.StatusOK, operations)
 }
 
-// ClaimPerson handles POST /api/v1/groups/{id}/people/{pid}/claim.
 func (s *Server) ClaimPerson(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "pid")
 
@@ -182,12 +132,7 @@ func (s *Server) ClaimPerson(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	// Atomic claim via generated query (checks claim_status = 'unclaimed' atomically)
-	row, err := s.Queries.ClaimPerson(context.Background(), db.ClaimPersonParams{
-		ClaimedByMemberID: &req.MemberID,
-		UpdatedAt:         now,
-		ID:                pid,
-	})
+	row, err := s.Repo.ClaimPerson(context.Background(), pid, &req.MemberID, now)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			writeError(w, http.StatusConflict, "person already claimed")
@@ -197,33 +142,5 @@ func (s *Server) ClaimPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	person := domain.Person{
-		ID:                row.ID,
-		GroupID:           row.GroupID,
-		Name:              row.Name,
-		Email:             row.Email,
-		ClaimStatus:       derefString(row.ClaimStatus),
-		ClaimedByMemberID: row.ClaimedByMemberID,
-		CreatedAt:         row.CreatedAt,
-		UpdatedAt:         row.UpdatedAt,
-		DeletedAt:         row.DeletedAt,
-	}
-
-	writeJSON(w, http.StatusOK, person)
-}
-
-// getMaxSequence returns the maximum server_sequence for a group.
-func getMaxSequence(q *db.Queries, groupID string) int64 {
-	val, err := q.GetMaxSequence(context.Background(), groupID)
-	if err != nil {
-		return 0
-	}
-	switch v := val.(type) {
-	case int64:
-		return v
-	case float64:
-		return int64(v)
-	default:
-		return 0
-	}
+	writeJSON(w, http.StatusOK, row)
 }

@@ -8,10 +8,8 @@ import (
 )
 
 func TestHealthCheck(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()

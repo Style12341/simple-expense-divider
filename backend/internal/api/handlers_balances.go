@@ -7,11 +7,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bmlp/simple-expense-divider/internal/domain"
-	db "github.com/bmlp/simple-expense-divider/internal/db/generated"
 	"github.com/bmlp/simple-expense-divider/internal/settlement"
 )
 
-// GetBalances handles GET /api/v1/groups/{id}/balances.
 func (s *Server) GetBalances(w http.ResponseWriter, r *http.Request) {
 	groupID := chi.URLParam(r, "id")
 
@@ -20,13 +18,13 @@ func (s *Server) GetBalances(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expenses, err := loadExpensesWithParticipants(s.Queries, groupID)
+	expenses, err := loadExpensesWithParticipants(s.Repo, groupID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load expenses")
 		return
 	}
 
-	manualPayments, err := loadManualPayments(s.Queries, groupID)
+	manualPayments, err := s.Repo.ListManualPayments(context.Background(), groupID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load manual payments")
 		return
@@ -55,7 +53,6 @@ func (s *Server) GetBalances(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// GetSettlement handles GET /api/v1/groups/{id}/settlement.
 func (s *Server) GetSettlement(w http.ResponseWriter, r *http.Request) {
 	groupID := chi.URLParam(r, "id")
 
@@ -64,13 +61,13 @@ func (s *Server) GetSettlement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expenses, err := loadExpensesWithParticipants(s.Queries, groupID)
+	expenses, err := loadExpensesWithParticipants(s.Repo, groupID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load expenses")
 		return
 	}
 
-	manualPayments, err := loadManualPayments(s.Queries, groupID)
+	manualPayments, err := s.Repo.ListManualPayments(context.Background(), groupID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load manual payments")
 		return
@@ -82,89 +79,46 @@ func (s *Server) GetSettlement(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, transactions)
 }
 
-// loadExpensesWithParticipants reads all non-deleted expenses with payers and debtors.
-func loadExpensesWithParticipants(q *db.Queries, groupID string) ([]settlement.ExpenseWithParticipants, error) {
-	rows, err := q.ListExpensesByGroup(context.Background(), groupID)
+func loadExpensesWithParticipants(repo domain.Repository, groupID string) ([]settlement.ExpenseWithParticipants, error) {
+	expenses, err := repo.ListExpensesByGroup(context.Background(), groupID)
 	if err != nil {
 		return nil, err
+	}
+
+	if len(expenses) == 0 {
+		return nil, nil
+	}
+
+	expenseIDs := make([]string, len(expenses))
+	for i, e := range expenses {
+		expenseIDs[i] = e.ID
+	}
+
+	allPayers, err := repo.ListPayersByExpenseIDs(context.Background(), expenseIDs)
+	if err != nil {
+		return nil, err
+	}
+	allDebtors, err := repo.ListDebtorsByExpenseIDs(context.Background(), expenseIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	payerMap := make(map[string][]domain.ExpensePayer)
+	for _, p := range allPayers {
+		payerMap[p.ExpenseID] = append(payerMap[p.ExpenseID], p)
+	}
+	debtorMap := make(map[string][]domain.ExpenseDebtor)
+	for _, d := range allDebtors {
+		debtorMap[d.ExpenseID] = append(debtorMap[d.ExpenseID], d)
 	}
 
 	var result []settlement.ExpenseWithParticipants
-	for _, row := range rows {
-		expense := domain.Expense{
-			ID:          row.ID,
-			GroupID:     row.GroupID,
-			Description: row.Description,
-			Amount:      row.Amount,
-			Currency:    row.Currency,
-			Date:        row.Date,
-			SplitMode:   domain.SplitMode(row.SplitMode),
-			Notes:       row.Notes,
-			BaseVersion: derefInt64(row.BaseVersion),
-			CreatedAt:   row.CreatedAt,
-			UpdatedAt:   row.UpdatedAt,
-			DeletedAt:   row.DeletedAt,
-		}
-
-		payerRows, err := q.ListExpensePayers(context.Background(), row.ID)
-		if err != nil {
-			return nil, err
-		}
-		payers := make([]domain.ExpensePayer, len(payerRows))
-		for i, p := range payerRows {
-			payers[i] = domain.ExpensePayer{
-				ExpenseID:  p.ExpenseID,
-				PersonID:   p.PersonID,
-				AmountPaid: p.AmountPaid,
-			}
-		}
-
-		debtorRows, err := q.ListExpenseDebtors(context.Background(), row.ID)
-		if err != nil {
-			return nil, err
-		}
-		debtors := make([]domain.ExpenseDebtor, len(debtorRows))
-		for i, d := range debtorRows {
-			debtors[i] = domain.ExpenseDebtor{
-				ExpenseID:  d.ExpenseID,
-				PersonID:   d.PersonID,
-				AmountOwed: d.AmountOwed,
-				Source:     domain.DebtorSource(d.Source),
-			}
-		}
-
+	for _, expense := range expenses {
 		result = append(result, settlement.ExpenseWithParticipants{
 			Expense: expense,
-			Payers:  payers,
-			Debtors: debtors,
+			Payers:  payerMap[expense.ID],
+			Debtors: debtorMap[expense.ID],
 		})
 	}
 	return result, nil
-}
-
-// loadManualPayments reads non-deleted manual payments for a group.
-func loadManualPayments(q *db.Queries, groupID string) ([]domain.ManualPayment, error) {
-	rows, err := q.ListManualPayments(context.Background(), groupID)
-	if err != nil {
-		return nil, err
-	}
-
-	payments := make([]domain.ManualPayment, len(rows))
-	for i, row := range rows {
-		payments[i] = domain.ManualPayment{
-			ID:           row.ID,
-			GroupID:      row.GroupID,
-			FromPersonID: row.FromPersonID,
-			ToPersonID:   row.ToPersonID,
-			Amount:       row.Amount,
-			Currency:     row.Currency,
-			Date:         row.Date,
-			Notes:        row.Notes,
-			CreatedAt:    row.CreatedAt,
-			UpdatedAt:    row.UpdatedAt,
-			DeletedAt:    row.DeletedAt,
-			SyncStatus:   "",
-		}
-	}
-	return payments, nil
 }

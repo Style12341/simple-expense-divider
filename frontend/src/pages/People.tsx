@@ -1,7 +1,8 @@
 import { useParams, Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/database";
-import { generateId, nowISO } from "../app/device";
+import { createPerson, deletePerson } from "../db/people-crud";
+import { usePeople } from "../hooks/usePeople";
 import { useState, useCallback } from "react";
 import type { Person } from "../domain/types";
 
@@ -25,22 +26,19 @@ function PersonAddForm({
       return;
     }
     setSaving(true);
-    const now = nowISO();
-    const person: Person = {
-      id: generateId(),
-      group_id: groupId,
-      name: name.trim(),
-      email: email.trim() || undefined,
-      claim_status: "unclaimed",
-      created_at: now,
-      updated_at: now,
-      sync_status: "pending",
-    };
-    await db.people.put(person);
-    setName("");
-    setEmail("");
-    setSaving(false);
-    onAdded(person);
+    try {
+      const person = await createPerson({
+        groupId,
+        name: name.trim(),
+        email: email.trim() || undefined,
+      });
+      setName("");
+      setEmail("");
+      setSaving(false);
+      onAdded(person);
+    } catch {
+      setSaving(false);
+    }
   };
 
   return (
@@ -85,27 +83,13 @@ function PersonAddForm({
 
 export default function People() {
   const { groupId } = useParams<{ groupId: string }>();
-  const [added, setAdded] = useState(0);
 
   const group = useLiveQuery(() => db.groups.get(groupId ?? ""), [groupId]);
+  const people = usePeople(groupId ?? "");
 
-  const people =
-    useLiveQuery(
-      () =>
-        db.people
-          .where({ group_id: groupId ?? "" })
-          .filter((p) => !p.deleted_at)
-          .toArray(),
-      [groupId, added],
-    ) ?? [];
-
-  const handleDelete = useCallback(async (person: Person) => {
-    if (!confirm(`Remove ${person.name}? Historical data is preserved.`)) return;
-    await db.people.update(person.id, {
-      deleted_at: nowISO(),
-      updated_at: nowISO(),
-    });
-    setAdded((n) => n + 1);
+  const handleDelete = useCallback(async (personId: string, name: string) => {
+    if (!confirm(`Remove ${name}? Historical data is preserved.`)) return;
+    await deletePerson(personId);
   }, []);
 
   if (!groupId || !group) {
@@ -128,7 +112,7 @@ export default function People() {
 
       <PersonAddForm
         groupId={groupId}
-        onAdded={() => setAdded((n) => n + 1)}
+        onAdded={() => {}}
       />
 
       <section>
@@ -153,7 +137,7 @@ export default function People() {
                   )}
                 </div>
                 <button
-                  onClick={() => handleDelete(p)}
+                  onClick={() => handleDelete(p.id, p.name)}
                   className="text-sm text-red-600 hover:text-red-800 transition"
                 >
                   Remove

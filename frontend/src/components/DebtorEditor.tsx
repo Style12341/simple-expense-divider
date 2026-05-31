@@ -10,7 +10,6 @@ import {
 } from "../domain/splits";
 
 interface DebtorEditorProps {
-  groupId: string;
   debtors: ExpenseDebtor[];
   expenseAmount: number;
   people: Person[];
@@ -20,7 +19,6 @@ interface DebtorEditorProps {
 const SPLIT_MODES: SplitMode[] = ["equal", "manual", "percentage", "weight"];
 
 export function DebtorEditor({
-  groupId,
   debtors,
   expenseAmount,
   people,
@@ -104,7 +102,7 @@ export function DebtorEditor({
   return (
     <div className="space-y-3">
       <PersonSelect
-        groupId={groupId}
+        people={people}
         selectedIds={selectedIds}
         onChange={handleToggle}
         label="Who owes?"

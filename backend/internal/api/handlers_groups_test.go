@@ -11,11 +11,9 @@ import (
 )
 
 func TestGroupCRUD(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	// Create group
 	createBody := `{"name":"Bariloche Trip","default_currency":"ARS"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/groups", bytes.NewBufferString(createBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -38,7 +36,6 @@ func TestGroupCRUD(t *testing.T) {
 	}
 	groupID := group.ID
 
-	// List groups
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -55,7 +52,6 @@ func TestGroupCRUD(t *testing.T) {
 		t.Fatalf("expected 1 group, got %d", len(groups))
 	}
 
-	// Get group
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups/"+groupID, nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -64,7 +60,6 @@ func TestGroupCRUD(t *testing.T) {
 		t.Fatalf("get: expected 200, got %d", rec.Code)
 	}
 
-	// Update group
 	updateBody := `{"name":"Bariloche 2025","default_currency":"USD"}`
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/groups/"+groupID, bytes.NewBufferString(updateBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -81,7 +76,6 @@ func TestGroupCRUD(t *testing.T) {
 		t.Fatalf("expected updated name, got %q", updated.Name)
 	}
 
-	// Delete group
 	req = httptest.NewRequest(http.MethodDelete, "/api/v1/groups/"+groupID, nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -90,7 +84,6 @@ func TestGroupCRUD(t *testing.T) {
 		t.Fatalf("delete: expected 204, got %d", rec.Code)
 	}
 
-	// Verify soft-deleted
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups/"+groupID, nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -99,7 +92,6 @@ func TestGroupCRUD(t *testing.T) {
 		t.Fatalf("get after delete: expected 404, got %d", rec.Code)
 	}
 
-	// List should be empty
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -111,13 +103,11 @@ func TestGroupCRUD(t *testing.T) {
 }
 
 func TestPersonCRUD(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	groupID := seedTestGroup(t, db)
+	groupID := seedTestGroup(t, repo)
 
-	// Create person
 	createBody := `{"name":"Alice","email":"alice@example.com"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/groups/"+groupID+"/people", bytes.NewBufferString(createBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -135,7 +125,6 @@ func TestPersonCRUD(t *testing.T) {
 	}
 	personID := person.ID
 
-	// List people
 	req = httptest.NewRequest(http.MethodGet, "/api/v1/groups/"+groupID+"/people", nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -149,7 +138,6 @@ func TestPersonCRUD(t *testing.T) {
 		t.Fatalf("expected 1 person, got %d", len(people))
 	}
 
-	// Delete person
 	req = httptest.NewRequest(http.MethodDelete, "/api/v1/groups/"+groupID+"/people/"+personID, nil)
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -160,14 +148,12 @@ func TestPersonCRUD(t *testing.T) {
 }
 
 func TestPersonClaiming(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	router := NewRouter(db)
+	repo := setupTestDB(t)
+	router := NewRouterWithRepo(repo)
 
-	groupID := seedTestGroup(t, db)
-	seedTestPerson(t, db, groupID, "alice", "Alice")
+	groupID := seedTestGroup(t, repo)
+	seedTestPerson(t, repo, groupID, "alice", "Alice")
 
-	// First claim succeeds
 	claimBody := `{"member_id":"member-1"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/groups/"+groupID+"/people/alice/claim", bytes.NewBufferString(claimBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -184,7 +170,6 @@ func TestPersonClaiming(t *testing.T) {
 		t.Fatalf("expected claimed status, got %q", person.ClaimStatus)
 	}
 
-	// Second claim rejected with 409
 	claimBody2 := `{"member_id":"member-2"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/groups/"+groupID+"/people/alice/claim", bytes.NewBufferString(claimBody2))
 	req.Header.Set("Content-Type", "application/json")

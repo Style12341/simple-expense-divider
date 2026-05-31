@@ -6,11 +6,13 @@ import { useMemo, useEffect, useRef } from "react";
 import type { Group } from "../domain/types";
 import { computeBalances } from "../settlement/balances";
 import { computeAndSaveSettlement, createManualPayment, deleteManualPayment } from "../settlement/settlement";
+import { usePeople } from "../hooks/usePeople";
+import { useGroup } from "../hooks/useGroup";
+import { useExpenses } from "../hooks/useExpenses";
 
-// ---- Balances ----
 function BalanceSummary({ groupId }: { groupId: string }) {
   const balances = useLiveQuery(() => computeBalances(groupId), [groupId]) ?? {};
-  const people = useLiveQuery(() => db.people.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
+  const people = usePeople(groupId);
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
 
   const entries = Object.entries(balances).flatMap(([pid, currencies]) =>
@@ -36,11 +38,10 @@ function BalanceSummary({ groupId }: { groupId: string }) {
   );
 }
 
-// ---- Settlement ----
 function SettlementSection({ groupId }: { groupId: string }) {
   const transactions = useLiveQuery(() => db.settlement_transactions.where({ group_id: groupId }).toArray(), [groupId]) ?? [];
   const manualPayments = useLiveQuery(() => db.manual_payments.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
-  const people = useLiveQuery(() => db.people.where({ group_id: groupId }).filter((p) => !p.deleted_at).toArray(), [groupId]) ?? [];
+  const people = usePeople(groupId);
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
 
   const handleRecordPayment = async (tx: { from_person_id: string; to_person_id: string; amount: number; currency: string }) => {
@@ -57,7 +58,6 @@ function SettlementSection({ groupId }: { groupId: string }) {
     await deleteManualPayment(id, groupId);
   };
 
-  // Auto-compute on first load if no transactions exist
   const initialized = useRef(false);
   useEffect(() => {
     if (!initialized.current && transactions.length === 0 && manualPayments.length === 0) {
@@ -76,7 +76,6 @@ function SettlementSection({ groupId }: { groupId: string }) {
 
   return (
     <div className="space-y-4">
-      {/* Manual payments (recorded) */}
       {manualPayments.length > 0 && (
         <div>
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Recorded Payments</h3>
@@ -101,7 +100,6 @@ function SettlementSection({ groupId }: { groupId: string }) {
         </div>
       )}
 
-      {/* Settlement (computed) */}
       {transactions.length > 0 && (
         <div>
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">To Settle</h3>
@@ -131,7 +129,6 @@ function SettlementSection({ groupId }: { groupId: string }) {
   );
 }
 
-// ---- Main ----
 function GroupHeader({ group }: { group: Group }) {
   const navigate = useNavigate();
   const handleDeleteGroup = async () => {
@@ -162,8 +159,8 @@ function QuickActions({ groupId }: { groupId: string }) {
 
 export default function GroupDashboard() {
   const { groupId } = useParams<{ groupId: string }>();
-  const group = useLiveQuery(() => db.groups.get(groupId ?? ""), [groupId]);
-  const expenses = useLiveQuery(() => db.expenses.where({ group_id: groupId ?? "" }).filter((e) => !e.deleted_at).reverse().sortBy("date"), [groupId]);
+  const group = useGroup(groupId ?? "");
+  const expenses = useExpenses(groupId ?? "");
 
   if (!groupId) return <p className="text-red-600">Invalid group ID</p>;
   if (!group) return <p className="text-slate-500">Loading...</p>;

@@ -5,28 +5,16 @@ import { useState, useEffect, useCallback } from "react";
 import { computeAndSaveSettlement } from "../settlement/settlement";
 import { computeBalances } from "../settlement/balances";
 import type { BalanceMap, SettlementTransaction } from "../domain/types";
-
-function formatMoneyUser(minorUnits: number, currency: string): string {
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency,
-  }).format(minorUnits / 100);
-}
+import { usePeople } from "../hooks/usePeople";
+import { useGroup } from "../hooks/useGroup";
+import { formatMoney } from "../lib/money";
 
 export default function Export() {
   const { groupId } = useParams<{ groupId: string }>();
 
-  const group = useLiveQuery(() => db.groups.get(groupId ?? ""), [groupId]);
-  const people =
-    useLiveQuery(
-      () =>
-        db.people
-          .where({ group_id: groupId ?? "" })
-          .filter((p) => !p.deleted_at)
-          .toArray(),
-      [groupId],
-    ) ?? [];
-  const expenses =
+  const group = useGroup(groupId ?? "");
+  const people = usePeople(groupId ?? "");
+  const expensesCount =
     useLiveQuery(
       () =>
         db.expenses
@@ -60,8 +48,7 @@ export default function Export() {
     return <p className="text-slate-500">Loading...</p>;
   }
 
-  // Generate text export
-  const hasExpenses = expenses > 0;
+  const hasExpenses = expensesCount > 0;
 
   let textExport = "";
   if (!hasExpenses) {
@@ -69,15 +56,14 @@ export default function Export() {
   } else {
     textExport = `Settlement for ${group.name}\n\nBalances:\n`;
 
-    // Per-person balances per currency
     for (const [personId, currencies] of Object.entries(balances)) {
       const person = peopleById[personId];
       const name = person?.name ?? personId.slice(0, 8);
       for (const [currency, balance] of Object.entries(currencies)) {
         if (balance > 0) {
-          textExport += `${name} receives ${formatMoneyUser(balance, currency)}\n`;
+          textExport += `${name} receives ${formatMoney(balance, currency)}\n`;
         } else if (balance < 0) {
-          textExport += `${name} pays ${formatMoneyUser(-balance, currency)}\n`;
+          textExport += `${name} pays ${formatMoney(-balance, currency)}\n`;
         }
       }
     }
@@ -91,7 +77,7 @@ export default function Export() {
         const toPerson = peopleById[tx.to_person_id];
         const fromName = fromPerson?.name ?? tx.from_person_id.slice(0, 8);
         const toName = toPerson?.name ?? tx.to_person_id.slice(0, 8);
-        textExport += `${fromName} -> ${toName}: ${formatMoneyUser(tx.amount, tx.currency)}\n`;
+        textExport += `${fromName} -> ${toName}: ${formatMoney(tx.amount, tx.currency)}\n`;
       }
     }
   }
@@ -102,7 +88,6 @@ export default function Export() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback for non-HTTPS
       const ta = document.createElement("textarea");
       ta.value = textExport;
       document.body.appendChild(ta);
