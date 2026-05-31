@@ -1,6 +1,7 @@
 package settlement
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/bmlp/simple-expense-divider/internal/domain"
@@ -214,5 +215,96 @@ func TestGreedySettlementPerCurrency(t *testing.T) {
 	}
 	if arsCount == 0 {
 		t.Fatal("expected ARS transactions")
+	}
+}
+
+func TestExactDPSettlement(t *testing.T) {
+	balances := map[string]int64{
+		"a": 6667,
+		"b": -3333,
+		"c": -3334,
+	}
+
+	txs := ExactDPSettlement(balances, "USD", "g1")
+
+	// Verify all balances clear
+	cleared := make(map[string]int64)
+	for id, bal := range balances {
+		cleared[id] = bal
+	}
+	for _, tx := range txs {
+		cleared[tx.FromPersonID] += tx.Amount
+		cleared[tx.ToPersonID] -= tx.Amount
+	}
+	for id, bal := range cleared {
+		if bal != 0 {
+			t.Fatalf("balance for %s not cleared: %d", id, bal)
+		}
+	}
+
+	if len(txs) > 2 {
+		t.Fatalf("DP should produce ≤ 2 transactions, got %d", len(txs))
+	}
+}
+
+func TestExactDPSettlementZeroSum(t *testing.T) {
+	balances := map[string]int64{
+		"a": 0,
+		"b": 0,
+	}
+
+	txs := ExactDPSettlement(balances, "USD", "g1")
+	if len(txs) != 0 {
+		t.Fatalf("expected 0 transactions for zero-sum, got %d", len(txs))
+	}
+}
+
+func TestExactDPSettlementOptimalSubgroup(t *testing.T) {
+	// a:3000, b:-1000, c:-2000 → zero-sum subgroup
+	// d:5000,  e:-5000 → zero-sum pair
+	// DP should find 2 groups → max 3 transactions
+	balances := map[string]int64{
+		"a": 3000,
+		"b": -1000,
+		"c": -2000,
+		"d": 5000,
+		"e": -5000,
+	}
+
+	txs := ExactDPSettlement(balances, "USD", "g1")
+
+	// Verify all balances clear
+	cleared := make(map[string]int64)
+	for id, bal := range balances {
+		cleared[id] = bal
+	}
+	for _, tx := range txs {
+		cleared[tx.FromPersonID] += tx.Amount
+		cleared[tx.ToPersonID] -= tx.Amount
+	}
+	for id, bal := range cleared {
+		if bal != 0 {
+			t.Fatalf("balance for %s not cleared: %d", id, bal)
+		}
+	}
+
+	if len(txs) > 3 {
+		t.Fatalf("DP should produce ≤ 3 transactions, got %d", len(txs))
+	}
+}
+
+func TestExactDPSettlementFallsBackToGreedy(t *testing.T) {
+	// 20 non-zero people → should fall back to greedy
+	balances := make(map[string]int64)
+	for i := 0; i < 10; i++ {
+		cid := fmt.Sprintf("c%d", i)
+		did := fmt.Sprintf("d%d", i)
+		balances[cid] = 1000
+		balances[did] = -1000
+	}
+
+	txs := ExactDPSettlement(balances, "USD", "g1")
+	if len(txs) == 0 {
+		t.Fatal("expected transactions for 20-person group")
 	}
 }

@@ -1,0 +1,11 @@
+{
+  "name": "Cycle — a owes b, b owes c, c owes a (all zero after netting)",
+  "currency": "USD",
+  "balances": {
+    "a": 0,
+    "b": 0,
+    "c": 0
+  },
+  "expected_tx_count": 0,
+  "note": "All balances zero — no transactions needed"
+}

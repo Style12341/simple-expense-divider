@@ -328,6 +328,22 @@ func (m *memoryRepo) PullOperations(ctx context.Context, groupID string, after i
 	return result, nil
 }
 
+func (m *memoryRepo) GetSyncState(ctx context.Context, groupID string) (*domain.SyncState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var maxSeq int64
+	var count int64
+	for _, op := range m.syncOps {
+		if op.GroupID == groupID {
+			count++
+			if op.ServerSequence != nil && *op.ServerSequence > maxSeq {
+				maxSeq = *op.ServerSequence
+			}
+		}
+	}
+	return &domain.SyncState{LatestSequence: maxSeq, OperationCount: count}, nil
+}
+
 // --- Tx methods ---
 
 func (t *memoryTx) CreateExpense(ctx context.Context, id, groupID, description, currency, date, splitMode string, amount int64, notes *string, createdAt, updatedAt string) (domain.Expense, error) {

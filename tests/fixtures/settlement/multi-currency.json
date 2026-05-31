@@ -1,0 +1,11 @@
+{
+  "name": "Multi-currency balances",
+  "currency": "ARS",
+  "balances": {
+    "a": 150000,
+    "b": -75000,
+    "c": -75000
+  },
+  "expected_tx_count": 2,
+  "note": "ARS balances should settle independently of USD"
+}

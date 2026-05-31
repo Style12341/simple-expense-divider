@@ -1,0 +1,13 @@
+{
+  "name": "DP enables combining zero-sum subgroups",
+  "currency": "USD",
+  "balances": {
+    "a": 3000,
+    "b": -1000,
+    "c": -2000,
+    "d": 5000,
+    "e": -5000
+  },
+  "expected_tx_count": 3,
+  "note": "Greedy might take 4; DP finds optimum of 3 (d→e + a→b + a→c)"
+}

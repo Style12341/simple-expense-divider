@@ -115,6 +115,23 @@ func (s *Server) SyncPull(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, operations)
 }
 
+func (s *Server) SyncState(w http.ResponseWriter, r *http.Request) {
+	groupID := chi.URLParam(r, "id")
+
+	if !s.groupExists(groupID) {
+		writeError(w, http.StatusNotFound, "group not found")
+		return
+	}
+
+	state, err := s.Repo.GetSyncState(context.Background(), groupID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to get sync state")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, state)
+}
+
 func (s *Server) ClaimPerson(w http.ResponseWriter, r *http.Request) {
 	pid := chi.URLParam(r, "pid")
 

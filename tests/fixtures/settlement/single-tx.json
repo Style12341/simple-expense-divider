@@ -1,0 +1,11 @@
+{
+  "name": "Single transaction — one creditor, one debtor",
+  "currency": "USD",
+  "balances": {
+    "a": 5000,
+    "b": -5000,
+    "c": 0
+  },
+  "expected_tx_count": 1,
+  "note": "b pays a $50.00; c has zero balance"
+}

@@ -3,6 +3,9 @@ import { generateId, nowISO } from "../app/device";
 import { computeBalances } from "./balances";
 import type { SettlementTransaction, ManualPayment } from "../domain/types";
 
+/** DP threshold: groups with ≤ MAX_DP_PEOPLE non-zero balances use exact DP minimization */
+const MAX_DP_PEOPLE = 18;
+
 export function greedySettlement(
   balances: Map<string, number>,
   currency: string,
@@ -49,6 +52,151 @@ export function greedySettlement(
   return transactions;
 }
 
+/**
+ * Compute the minimum number of settlement transactions using subset DP.
+ *
+ * Algorithm:
+ * 1. Filter to non-zero balances, index them 0..n-1 as a bitmask.
+ * 2. For each subset (mask), compute its total sum.
+ *    If sum == 0, we can settle this subset internally with (popcount(mask) - 1) transactions.
+ * 3. DP[mask] = max number of zero-sum disjoint subsets that partition `mask`.
+ *    dp[mask] = max over submask s.t. sum(submask)==0 of (1 + dp[mask ^ submask])
+ * 4. Minimum transactions = n - dp[fullMask].
+ * 5. Reconstruct: trace back DP to find the partition, then for each zero-sum subset
+ *    build a chain of transactions (person 0→1, 1→2, ...).
+ */
+export function exactDPSettlement(
+  balances: Map<string, number>,
+  currency: string,
+  groupId: string,
+): SettlementTransaction[] {
+  // Filter to non-zero entries and build index mapping
+  const entries: { id: string; balance: number }[] = [];
+  for (const [id, bal] of balances.entries()) {
+    if (bal !== 0) entries.push({ id, balance: bal });
+  }
+
+  const n = entries.length;
+  if (n === 0) return [];
+  if (n > MAX_DP_PEOPLE) return greedySettlement(balances, currency, groupId);
+
+  const totalMasks = 1 << n;
+  const sum = new Array<number>(totalMasks).fill(0);
+
+  // Precompute sum for every subset
+  for (let mask = 1; mask < totalMasks; mask++) {
+    // Find lowest set bit to compute incrementally
+    const lsb = mask & -mask;
+    const bit = Math.floor(Math.log2(lsb));
+    sum[mask] = (sum[mask ^ lsb] ?? 0) + entries[bit]!.balance;
+  }
+
+  // dp[mask] = max # of zero-sum subsets
+  const dp = new Array<number>(totalMasks).fill(0);
+
+  for (let mask = 1; mask < totalMasks; mask++) {
+    // Iterate over submasks of mask
+    for (let sub = mask; sub > 0; sub = (sub - 1) & mask) {
+      if (sum[sub] === 0) {
+        const dpVal = dp[mask ^ sub] ?? 0;
+        const val = 1 + dpVal;
+        const curDp = dp[mask] ?? 0;
+        if (val > curDp) dp[mask] = val;
+      }
+    }
+  }
+
+  const fullMask = totalMasks - 1;
+  const maxGroups = dp[fullMask];
+  if (maxGroups === undefined || maxGroups === 0) return greedySettlement(balances, currency, groupId);
+
+  // Reconstruct the partition
+  const groups: number[][] = [];
+  let remaining = fullMask;
+  while (remaining > 0) {
+    let found = false;
+    for (let sub = remaining; sub > 0; sub = (sub - 1) & remaining) {
+      if (sum[sub] === 0 && dp[remaining] === 1 + (dp[remaining ^ sub] ?? 0)) {
+        // Extract the people in this subset
+        const group: number[] = [];
+        for (let i = 0; i < n; i++) {
+          if (sub & (1 << i)) group.push(i);
+        }
+        groups.push(group);
+        remaining ^= sub;
+        found = true;
+        break;
+      }
+    }
+    if (!found) break; // fallback
+  }
+
+  // Build transactions: within each zero-sum group, settle with a chain
+  const now = nowISO();
+  const transactions: SettlementTransaction[] = [];
+
+  for (const group of groups) {
+    if (group.length <= 1) continue;
+
+    // Compute running balance for the chain
+    const running: { idx: number; bal: number }[] = group.map((i) => ({ idx: i, bal: entries[i]!.balance }));
+
+    // Chain settlement: each person settles with the next
+    for (let i = 0; i < running.length - 1; i++) {
+      const from = running[i]!;
+      const to = running[i + 1]!;
+
+      if (from.bal < 0) {
+        // from owes money — they pay to next
+        const amt = Math.min(-from.bal, to.bal > 0 ? to.bal : to.bal > 0 ? to.bal : 0);
+        if (amt > 0) {
+          transactions.push({
+            id: generateId(),
+            group_id: groupId,
+            from_person_id: entries[from.idx]!.id,
+            to_person_id: entries[to.idx]!.id,
+            amount: amt,
+            currency,
+            created_at: now,
+          });
+          from.bal += amt;
+          to.bal -= amt;
+        }
+      }
+      if (from.bal > 0) {
+        // from is owed money — next pays to from
+        const amt = Math.min(from.bal, to.bal < 0 ? -to.bal : 0);
+        if (amt > 0) {
+          transactions.push({
+            id: generateId(),
+            group_id: groupId,
+            from_person_id: entries[to.idx]!.id,
+            to_person_id: entries[from.idx]!.id,
+            amount: amt,
+            currency,
+            created_at: now,
+          });
+          from.bal -= amt;
+          to.bal += amt;
+        }
+      }
+    }
+  }
+
+  // Verify: all balances should now be zero. If not, fall back to greedy.
+  const finalBalances = new Map<string, number>();
+  for (const e of entries) finalBalances.set(e.id, e.balance);
+  for (const tx of transactions) {
+    finalBalances.set(tx.from_person_id, (finalBalances.get(tx.from_person_id) ?? 0) + tx.amount);
+    finalBalances.set(tx.to_person_id, (finalBalances.get(tx.to_person_id) ?? 0) - tx.amount);
+  }
+  for (const [, bal] of finalBalances) {
+    if (bal !== 0) return greedySettlement(balances, currency, groupId);
+  }
+
+  return transactions;
+}
+
 /** Compute settlement from (expenses + manual payments) and save. Always wipes and recomputes. */
 export async function computeAndSaveSettlement(groupId: string): Promise<SettlementTransaction[]> {
   const balances = await computeBalances(groupId);
@@ -63,7 +211,14 @@ export async function computeAndSaveSettlement(groupId: string): Promise<Settlem
 
   const allTransactions: SettlementTransaction[] = [];
   for (const [currency, balMap] of Object.entries(currencyBalances)) {
-    const txs = greedySettlement(balMap, currency, groupId);
+    // Count non-zero people for this currency
+    let nonZeroCount = 0;
+    for (const [, bal] of balMap) {
+      if (bal !== 0) nonZeroCount++;
+    }
+    const txs = nonZeroCount <= MAX_DP_PEOPLE
+      ? exactDPSettlement(balMap, currency, groupId)
+      : greedySettlement(balMap, currency, groupId);
     allTransactions.push(...txs);
   }
 

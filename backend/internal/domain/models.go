@@ -154,6 +154,12 @@ type SyncOperation struct {
 	ServerReceivedAt *string `json:"server_received_at,omitempty"`
 }
 
+// SyncState provides a lightweight status of the operation log for a group.
+type SyncState struct {
+	LatestSequence int64 `json:"latest_sequence"`
+	OperationCount int64 `json:"operation_count"`
+}
+
 // CreateGroupRequest is the request body for POST /groups.
 type CreateGroupRequest struct {
 	Name            string `json:"name"`

@@ -65,6 +65,7 @@ func NewRouterWithRepo(repo domain.Repository) http.Handler {
 
 		r.Post("/groups/{id}/sync/push", srv.SyncPush)
 		r.Get("/groups/{id}/sync/pull", srv.SyncPull)
+		r.Get("/groups/{id}/sync/state", srv.SyncState)
 	})
 
 	return r

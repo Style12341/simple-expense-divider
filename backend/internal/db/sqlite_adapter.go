@@ -333,6 +333,18 @@ func (a *SQLiteAdapter) PullOperations(ctx context.Context, groupID string, afte
 	return ops, nil
 }
 
+func (a *SQLiteAdapter) GetSyncState(ctx context.Context, groupID string) (*domain.SyncState, error) {
+	var state domain.SyncState
+	err := a.db.QueryRowContext(ctx,
+		"SELECT COALESCE(MAX(server_sequence), 0), COUNT(*) FROM sync_operations WHERE group_id = ?",
+		groupID,
+	).Scan(&state.LatestSequence, &state.OperationCount)
+	if err != nil {
+		return nil, err
+	}
+	return &state, nil
+}
+
 // --- Tx methods ---
 
 func (t *sqliteTx) CreateExpense(ctx context.Context, id, groupID, description, currency, date, splitMode string, amount int64, notes *string, createdAt, updatedAt string) (domain.Expense, error) {

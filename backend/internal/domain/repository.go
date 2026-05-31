@@ -36,6 +36,7 @@ type Repository interface {
 	ListManualPayments(ctx context.Context, groupID string) ([]ManualPayment, error)
 
 	PullOperations(ctx context.Context, groupID string, after int64) ([]SyncOperation, error)
+	GetSyncState(ctx context.Context, groupID string) (*SyncState, error)
 
 	// Sharing
 	EnableShare(ctx context.Context, groupID string, shareCode, shareTokenHash *string, updatedAt string) (Group, error)

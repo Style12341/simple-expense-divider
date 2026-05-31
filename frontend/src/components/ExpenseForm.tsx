@@ -51,6 +51,8 @@ export function ExpenseForm({
     initialValues?.items ?? [],
   );
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Sync state when initialValues resolves with real data (async edit mode)
@@ -106,49 +108,73 @@ export function ExpenseForm({
     },
     onSubmit: async ({ value }) => {
       setError(null);
+      setFieldErrors({});
+      setSubmitted(true);
+
+      const errors: Record<string, string> = {};
 
       if (!value.description.trim()) {
-        setError("Description is required");
-        return;
+        errors.description = "Description is required";
       }
 
       const amount = toMinorUnits(value.amountStr || "0");
       if (amount <= 0) {
-        setError("Amount must be positive");
-        return;
+        errors.amountStr = "Amount must be positive";
+      }
+      if (!value.date) {
+        errors.date = "Date is required";
+      }
+
+      // Validate payers
+      if (payers.length === 0) {
+        errors.payers = "At least one payer is required";
+      }
+      const payerTotal = payers.reduce((sum, p) => sum + (p.amount_paid || 0), 0);
+      if (payerTotal !== amount && amount > 0) {
+        errors.payers = `Payer total (${payerTotal}) must equal expense amount (${amount})`;
+      }
+
+      // Validate debtors
+      const effectiveDebtors = splitMode === "itemized" ? derivedDebtors ?? [] : debtors;
+      if (effectiveDebtors.length === 0) {
+        errors.debtors = "At least one debtor is required";
+      }
+      const debtorTotal = effectiveDebtors.reduce((sum, d) => sum + (d.amount_owed || 0), 0);
+      if (debtorTotal !== amount && amount > 0) {
+        errors.debtors = `Debtor total (${debtorTotal}) must equal expense amount (${amount})`;
       }
 
       // For itemized mode: validate items before submitting
       if (splitMode === "itemized") {
-        // Validate each item has debtors
         for (let i = 0; i < items.length; i++) {
           const item = items[i]!;
           if (!item.description.trim()) {
-            setError(`Item #${i + 1}: description is required`);
-            return;
+            errors[`items_${i}_description`] = `Item #${i + 1}: description is required`;
           }
           if (item.amount <= 0) {
-            setError(`Item #${i + 1}: amount must be positive`);
-            return;
+            errors[`items_${i}_amount`] = `Item #${i + 1}: amount must be positive`;
           }
           const itemDebtorTotal = item.debtors.reduce((s, d) => s + d.amount_owed, 0);
           if (itemDebtorTotal !== item.amount) {
-            setError(`Item #${i + 1}: debtor total (${(itemDebtorTotal / 100).toFixed(2)}) does not match item amount (${(item.amount / 100).toFixed(2)})`);
-            return;
+            errors[`items_${i}_debtors`] = `Item #${i + 1}: debtor total does not match item amount`;
           }
         }
         // Validate Resto computation
         const regularTotal = items.filter(i => i.kind === "regular").reduce((s, i) => s + i.amount, 0);
         if (regularTotal > amount) {
-          setError(`Regular item total (${(regularTotal / 100).toFixed(2)}) exceeds expense amount (${(amount / 100).toFixed(2)})`);
-          return;
+          errors.items = `Regular item total exceeds expense amount`;
         }
         // Validate derived totals match expense amount
         const derivedTotal = (derivedDebtors ?? []).reduce((s, d) => s + d.amount_owed, 0);
-        if (derivedTotal !== amount) {
-          setError(`Derived debtor total (${(derivedTotal / 100).toFixed(2)}) does not match expense amount (${(amount / 100).toFixed(2)})`);
-          return;
+        if (derivedTotal !== amount && amount > 0) {
+          errors.items = errors.items || `Derived debtor total does not match expense amount`;
         }
+      }
+
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
+        setError(Object.values(errors).join("\n"));
+        return;
       }
 
       const finalDebtors = splitMode === "itemized"
@@ -239,6 +265,9 @@ export function ExpenseForm({
                 placeholder="Dinner at Luigi's"
                 required
               />
+              {(fieldErrors.description || (submitted && !field.state.value.trim())) && (
+                <p className="text-red-600 text-xs mt-1">{fieldErrors.description || "Description is required"}</p>
+              )}
             </div>
           )}
         </form.Field>
@@ -261,6 +290,9 @@ export function ExpenseForm({
                   placeholder="0.00"
                   required
                 />
+                {fieldErrors.amountStr && (
+                  <p className="text-red-600 text-xs mt-1">{fieldErrors.amountStr}</p>
+                )}
               </div>
             )}
           </form.Field>
@@ -277,17 +309,25 @@ export function ExpenseForm({
                   onChange={(e) => field.handleChange(e.target.value)}
                   required
                 />
+                {fieldErrors.date && (
+                  <p className="text-red-600 text-xs mt-1">{fieldErrors.date}</p>
+                )}
               </div>
             )}
           </form.Field>
         </div>
 
-        <PayerEditor
-          payers={payers}
-          people={people}
-          expenseAmount={amountMinor}
-          onChange={setPayers}
-        />
+        <div>
+          <PayerEditor
+            payers={payers}
+            people={people}
+            expenseAmount={amountMinor}
+            onChange={setPayers}
+          />
+          {fieldErrors.payers && (
+            <p className="text-red-600 text-xs mt-1">{fieldErrors.payers}</p>
+          )}
+        </div>
 
         {/* Split mode toggle */}
         <div>
@@ -313,19 +353,29 @@ export function ExpenseForm({
         </div>
 
         {splitMode === "itemized" ? (
-          <ItemEditor
-            items={items}
-            people={people}
-            expenseAmount={amountMinor}
-            onChange={setItems}
-          />
+          <div>
+            <ItemEditor
+              items={items}
+              people={people}
+              expenseAmount={amountMinor}
+              onChange={setItems}
+            />
+            {fieldErrors.items && (
+              <p className="text-red-600 text-xs mt-1">{fieldErrors.items}</p>
+            )}
+          </div>
         ) : (
-          <DebtorEditor
-            debtors={debtors}
-            expenseAmount={amountMinor}
-            people={people}
-            onChange={setDebtors}
-          />
+          <div>
+            <DebtorEditor
+              debtors={debtors}
+              expenseAmount={amountMinor}
+              people={people}
+              onChange={setDebtors}
+            />
+            {fieldErrors.debtors && (
+              <p className="text-red-600 text-xs mt-1">{fieldErrors.debtors}</p>
+            )}
+          </div>
         )}
 
         <form.Field name="notes">

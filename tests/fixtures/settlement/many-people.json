@@ -1,0 +1,13 @@
+{
+  "name": "Five people with chain structure",
+  "currency": "USD",
+  "balances": {
+    "a": 4000,
+    "b": 1000,
+    "c": -1500,
+    "d": -2000,
+    "e": -1500
+  },
+  "expected_tx_count": 4,
+  "note": "Needs at most 4 transactions (5 people - 1)"
+}
