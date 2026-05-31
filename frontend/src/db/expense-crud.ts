@@ -154,11 +154,13 @@ export async function updateExpense(params: CreateExpenseParams & {
       updated_at: now,
     });
 
-    // Soft-delete old items and debtors
+    // Soft-delete old items and their debtors
     if (splitMode === "itemized") {
       const oldItems = await db.expense_items.where({ expense_id: params.expenseId }).toArray();
       for (const item of oldItems) {
         await db.expense_items.update(item.id, { deleted_at: now, updated_at: now });
+        // Delete old item debtors so removed people don't reappear
+        await db.expense_item_debtors.where({ expense_item_id: item.id }).delete();
       }
     }
 
