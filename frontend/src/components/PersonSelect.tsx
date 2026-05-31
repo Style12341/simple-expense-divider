@@ -28,11 +28,28 @@ export function PersonSelect({
     onChange(next);
   };
 
+  const handleInvert = () => {
+    const next = new Set<string>();
+    for (const p of people) {
+      if (!selectedIds.has(p.id)) next.add(p.id);
+    }
+    onChange(next);
+  };
+
   return (
     <div>
-      <label className="block text-sm font-medium text-slate-600 mb-1">
-        {label}
-      </label>
+      <div className="flex items-center justify-between mb-1">
+        <label className="text-sm font-medium text-slate-600">{label}</label>
+        {multiple && people.length > 0 && selectedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={handleInvert}
+            className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+          >
+            Invert
+          </button>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         {people.map((p) => (
           <button

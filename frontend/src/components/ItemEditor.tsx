@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { PersonSelect } from "./PersonSelect";
 import type { Person } from "../domain/types";
 import type { ExpenseItemInput, ExpenseItemDebtorInput } from "../domain/schemas";
@@ -10,6 +10,7 @@ import { Input } from "./ui/input";
 interface ItemEditorProps {
   items: ExpenseItemInput[];
   people: Person[];
+  expenseAmount: number;
   onChange: (items: ExpenseItemInput[]) => void;
 }
 
@@ -20,7 +21,7 @@ function nextItemId(): string {
   return `item_${++itemIdCounter}_${Date.now()}`;
 }
 
-export function ItemEditor({ items, people, onChange }: ItemEditorProps) {
+export function ItemEditor({ items, people, expenseAmount, onChange }: ItemEditorProps) {
   const peopleById = useMemo(
     () => Object.fromEntries(people.map((p) => [p.id, p])),
     [people],
@@ -172,9 +173,66 @@ export function ItemEditor({ items, people, onChange }: ItemEditorProps) {
   };
 
   // Compute Resto
-  const regularTotal = items
-    .filter((item) => item.kind === "regular")
-    .reduce((sum, item) => sum + item.amount, 0);
+  const regularItems = items.filter((item) => item.kind === "regular");
+  const regularTotal = regularItems.reduce((sum, item) => sum + item.amount, 0);
+  const restoAmount = Math.max(0, expenseAmount - regularTotal);
+  const hasResto = items.some((item) => item.kind === "rest");
+
+  // Auto-create/remove Resto item
+  useEffect(() => {
+    if (restoAmount > 0 && !hasResto) {
+      const restoItem: ExpenseItemInput = {
+        id: nextItemId(),
+        description: "Resto",
+        amount: restoAmount,
+        kind: "rest",
+        position: items.length,
+        debtors: [],
+      };
+      onChange([...items, restoItem]);
+    } else if (restoAmount === 0 && hasResto) {
+      onChange(regularItems);
+    }
+    // Only react to restoAmount crossing zero, not every regularTotal change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoAmount > 0, hasResto]);
+
+  // Keep Resto amount in sync with expense amount changes
+  useEffect(() => {
+    if (hasResto && restoAmount > 0) {
+      const restoIndex = items.findIndex((i) => i.kind === "rest");
+      if (restoIndex >= 0 && items[restoIndex]!.amount !== restoAmount) {
+        const next = [...items];
+        next[restoIndex] = { ...next[restoIndex]!, amount: restoAmount };
+        onChange(next);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restoAmount]);
+
+  const handleDistributeResto = () => {
+    if (restoAmount <= 0 || regularItems.length === 0) return;
+    let remaining = restoAmount;
+    const dist: ExpenseItemInput[] = [];
+
+    // Distribute proportionally
+    for (const item of regularItems) {
+      const share = Math.floor(restoAmount * item.amount / regularTotal);
+      dist.push({ ...item, amount: item.amount + share });
+      remaining -= share;
+    }
+
+    // Distribute remainder (1 cent each) to largest items
+    const byAmount = [...dist].map((item, i) => ({ i, amount: item.amount })).sort((a, b) => b.amount - a.amount);
+    for (let r = 0; r < remaining && r < byAmount.length; r++) {
+      const idx = byAmount[r]!.i;
+      dist[idx] = { ...dist[idx]!, amount: dist[idx]!.amount + 1 };
+    }
+
+    // Replace items: regular items with distributed amounts, no resto
+    const nonRegular = items.filter((i) => i.kind !== "rest" && i.kind !== "regular");
+    onChange([...dist, ...nonRegular]);
+  };
 
   return (
     <div className="space-y-4">
@@ -186,50 +244,63 @@ export function ItemEditor({ items, people, onChange }: ItemEditorProps) {
       </div>
 
       {items.map((item, index) => {
-        const itemId = item.id ?? String(index);
-        const mode = itemModes[itemId] ?? "equal";
-        const selectedIds = new Set(item.debtors.map((d) => d.person_id));
-        const debtorTotal = item.debtors.reduce((s, d) => s + d.amount_owed, 0);
+          const itemId = item.id ?? String(index);
+          const mode = itemModes[itemId] ?? "equal";
+          const selectedIds = new Set(item.debtors.map((d) => d.person_id));
+          const debtorTotal = item.debtors.reduce((s, d) => s + d.amount_owed, 0);
+          const isResto = item.kind === "rest";
 
-        return (
-          <div
-            key={itemId}
-            className="border border-slate-200 rounded-lg p-3 space-y-3"
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">
-                #{index + 1}
-              </span>
-              <Input
-                type="text"
-                value={item.description}
-                onChange={(e) =>
-                  handleUpdateItem(index, { description: e.target.value })
-                }
-                placeholder="Item description"
-                className="flex-1"
-              />
-              <Input
-                type="text"
-                inputMode="decimal"
-                value={item.amount > 0 ? String(item.amount / 100) : ""}
-                onChange={(e) => {
-                  const val = Math.round((Number(e.target.value) || 0) * 100);
-                  handleUpdateItem(index, { amount: val });
-                }}
-                placeholder="0.00"
-                className="w-24 text-right"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => handleRemoveItem(index)}
-                className="text-red-500"
-              >
-                ×
-              </Button>
-            </div>
+          return (
+            <div
+              key={itemId}
+              className={`border rounded-lg p-3 space-y-3 ${isResto ? "border-amber-300 bg-amber-50" : "border-slate-200"}`}
+            >
+              <div className="flex items-center gap-2">
+                <span className={`text-xs font-semibold ${isResto ? "text-amber-700" : "text-slate-500"}`}>
+                  {isResto ? "Resto" : `#${index + 1}`}
+                </span>
+                {isResto ? (
+                  <span className="flex-1 text-sm text-amber-700">Unmatched remainder — assign debtors below</span>
+                ) : (
+                  <>
+                    <Input
+                      type="text"
+                      value={item.description}
+                      onChange={(e) =>
+                        handleUpdateItem(index, { description: e.target.value })
+                      }
+                      placeholder="Item description"
+                      className="flex-1"
+                    />
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      value={item.amount > 0 ? String(item.amount / 100) : ""}
+                      onChange={(e) => {
+                        const val = Math.round((Number(e.target.value) || 0) * 100);
+                        handleUpdateItem(index, { amount: val });
+                      }}
+                      placeholder="0.00"
+                      className="w-24 text-right"
+                    />
+                  </>
+                )}
+                {isResto ? (
+                  <span className="w-24 text-right text-sm font-medium text-amber-700">
+                    {(item.amount / 100).toFixed(2)}
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => handleRemoveItem(index)}
+                    className="text-red-500"
+                  >
+                    ×
+                  </Button>
+                )}
+              </div>
 
             {/* Item debtor selection */}
             <div className="space-y-2">
@@ -343,10 +414,21 @@ export function ItemEditor({ items, people, onChange }: ItemEditorProps) {
       })}
 
       {items.length > 0 && (
-        <div className="text-sm text-slate-500 bg-slate-50 p-2 rounded">
-          Regular items total: {(regularTotal / 100).toFixed(2)}
-          {items.some((i) => i.kind === "rest") && (
-            <> (Resto item is separate)</>
+        <div className="text-sm text-slate-500 bg-slate-50 p-2 rounded space-y-1">
+          <div>Regular items total: {(regularTotal / 100).toFixed(2)} / {(expenseAmount / 100).toFixed(2)}</div>
+          {restoAmount > 0 && (
+            <div className="text-amber-600">
+              Remaining: {(restoAmount / 100).toFixed(2)} (assigned to Resto)
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={handleDistributeResto}
+                className="ml-2"
+              >
+                Distribute to items
+              </Button>
+            </div>
           )}
         </div>
       )}

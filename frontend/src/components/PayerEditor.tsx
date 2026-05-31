@@ -1,6 +1,6 @@
 import { PersonSelect } from "./PersonSelect";
 import type { ExpensePayer, Person } from "../domain/types";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { Input } from "./ui/input";
 
 interface PayerEditorProps {
@@ -18,10 +18,25 @@ export function PayerEditor({
 }: PayerEditorProps) {
   const peopleById = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
   const selectedIds = new Set(payers.map((p) => p.person_id));
-  // Track raw input strings so typing isn't interrupted by formatting
   const [rawAmounts, setRawAmounts] = useState<Record<string, string>>({});
+  // Track whether the user has manually edited the sole payer's amount
+  const manuallyEdited = useRef(false);
+
+  const isSolePayer = payers.length === 1;
+  const solePayerId = isSolePayer ? payers[0]!.person_id : null;
+
+  // Auto-link single payer to expense amount when not manually edited
+  useEffect(() => {
+    if (isSolePayer && solePayerId && !manuallyEdited.current) {
+      const payer = payers[0];
+      if (payer && payer.amount_paid !== expenseAmount) {
+        onChange([{ expense_id: payer.expense_id, person_id: payer.person_id, amount_paid: expenseAmount }]);
+      }
+    }
+  }, [expenseAmount, isSolePayer, solePayerId]);
 
   const handleToggle = (ids: Set<string>) => {
+    manuallyEdited.current = false;
     const next: ExpensePayer[] = [];
     for (const id of ids) {
       const existing = payers.find((p) => p.person_id === id);
@@ -34,7 +49,7 @@ export function PayerEditor({
   };
 
   const handleAmount = (personId: string, raw: string) => {
-    // Keep raw string so cursor and typing work naturally
+    manuallyEdited.current = true;
     setRawAmounts((prev) => ({ ...prev, [personId]: raw }));
     const val = raw === "" ? 0 : Math.round(Number(raw) * 100);
     const next = payers.map((p) =>

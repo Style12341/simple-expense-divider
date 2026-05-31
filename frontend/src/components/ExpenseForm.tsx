@@ -284,6 +284,7 @@ export function ExpenseForm({
           <ItemEditor
             items={items}
             people={people}
+            expenseAmount={amountMinor}
             onChange={setItems}
           />
         ) : (
